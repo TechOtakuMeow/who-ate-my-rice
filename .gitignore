@@ -1,0 +1,17 @@
+# 生成的产物（含真实用量数据，不入库）
+token_dashboard.html
+_last_run.log
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
