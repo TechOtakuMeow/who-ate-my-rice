@@ -12,7 +12,7 @@ import re
 import sys
 from collections import defaultdict
 
-ROOT = os.path.expanduser("~/.workbuddy/projects")
+ROOT = os.environ.get("WBTD_ROOT") or os.path.expanduser("~/.workbuddy/projects")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "token_dashboard.html")
 
 
@@ -447,7 +447,7 @@ TEMPLATE = r"""<!DOCTYPE html>
   <header>
     <h1>Token 用量、缓存命中率与积分</h1>
     <div class="stamp">数据快照 __STAMP__ · 本地会话日志统计<br>
-      <span style="font-size:11.5px;opacity:.75">双击同目录的「刷新数据.bat」可更新快照</span></div>
+      <span style="font-size:11.5px;opacity:.75">双击同目录的 launch.bat 可更新快照</span></div>
   </header>
 
   <div class="toolbar">
@@ -515,7 +515,7 @@ TEMPLATE = r"""<!DOCTYPE html>
       <p><b>两种计费方式</b>：<span class="tag tg-c">积分</span> 走 WorkBuddy 套餐，扣的是积分，<b>不产生现金支出</b>；<span class="tag tg-d">直连</span> 走 DeepSeek 开放平台按 token 实付，<b>不扣积分</b>（日志里 credit 为 0）；<span class="tag tg-f">免费</span> 是平台免费额度。页面上凡是标「元」的（「直连花费」「API 消费」「每日直连消费」）<b>都只统计直连模型，是真实花掉的钱</b>；积分部分折算的金额只用于横向比性价比，不是账单。</p>
       <p><b>积分怎么来的</b>：本地日志里每条模型回复都带一个 <code>credit</code> 字段，这里把它逐条累加，所以能拆到天、到会话、到模型。因计费规则可能调整，<b>官方数字以 WorkBuddy 官网为准</b>：应用内点左下角头像 → 设置 → 套餐与积分；或到官网右上角头像 → 个人中心 → 套餐与用量 → 积分消耗明细。</p>
       <p><b>积分和命中率的关系</b>：命中缓存的 token 单价低，未命中的按全价。所以「每百万 token 积分」这条线往上走，通常意味着那段时间新开会话多、或每轮灌入了大量新内容。</p>
-      <p style="margin-top:10px">数据来自 <code>~/.workbuddy/projects/&lt;项目&gt;/&lt;会话&gt;.jsonl</code> 中每条回复的 usage 字段。要更新快照，重跑 <code>build_dashboard.py</code>（或双击 <code>refresh_dashboard.bat</code>）。</p>
+      <p style="margin-top:10px">数据来自 <code>~/.workbuddy/projects/&lt;项目&gt;/&lt;会话&gt;.jsonl</code> 中每条回复的 usage 字段。要更新快照，重跑 <code>build_dashboard.py</code>（或双击 <code>launch.bat</code>）。</p>
     </div>
   </section>
 </div>

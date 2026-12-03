@@ -4,6 +4,10 @@
 
 > A single-file dashboard that turns your local WorkBuddy session logs into token / cache-hit / credit / cost analytics.
 
+![预览：顶部概览与按天趋势](docs/preview.png)
+
+<sub>截图使用虚构的演示数据。上半部分是 6 张概览卡与按天趋势，页面下方还有每日积分、每日直连消费、按模型统计和会话明细。</sub>
+
 ---
 
 ## 它解决什么问题
