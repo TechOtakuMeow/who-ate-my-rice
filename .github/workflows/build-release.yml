@@ -53,6 +53,8 @@ jobs:
           Pop-Location
           Write-Host "退出码：$code"
           if ($code -ge 126) { throw "脚本崩溃，退出码 $code" }
+          # 退出码 1 是"没有数据"的预期结果，别让 PowerShell 把它当成步骤失败
+          exit 0
 
       - uses: actions/upload-artifact@v4
         with:
