@@ -18,3 +18,7 @@ desktop.ini
 
 # 防御性：工作区根若与仓库根重合，避免记忆入库
 .workbuddy/
+
+# 图标候选与生成素材，不入库
+icons-preview/
+icon.old.ico
