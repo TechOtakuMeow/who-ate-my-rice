@@ -15,6 +15,9 @@ jobs:
   windows:
     name: windows-x64
     runs-on: windows-latest
+    env:
+      # runner 默认 cp1252，脚本里的中文输出会炸；显式切成 UTF-8
+      PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@v4
 

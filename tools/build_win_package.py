@@ -14,6 +14,15 @@ import sys
 import urllib.request
 import zipfile
 
+# 英文版 Windows 的控制台编码是 cp1252，直接 print 中文会 UnicodeEncodeError。
+# GitHub Actions 的 Windows runner 就是这种环境，所以先把输出通道切成 UTF-8。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        if _stream and _stream.encoding and _stream.encoding.lower().replace("-", "") != "utf8":
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 PY_VER = "3.13.14"
 PY_URL = "https://www.python.org/ftp/python/%s/python-%s-embed-amd64.zip" % (PY_VER, PY_VER)
 

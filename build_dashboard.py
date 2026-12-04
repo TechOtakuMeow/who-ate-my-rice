@@ -706,6 +706,9 @@ def main():
 
     data = {
         "generatedAt": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        # 实际扫到数据的来源。前端据此决定默认展示哪个：
+        # 只装一个软件就默认只显示它，两个都有才给「全部」。
+        "sources": (["wb"] if files else []) + (["dsh"] if dsh_sessions else []),
         "todayCost": round(today_cost, 2),
         "archivedSessions": sum(1 for s in sessions if s["project"].startswith("归档 ·")),
         "archiveRoot": ARCHIVE_ROOT if archived_paths else "",
@@ -979,11 +982,7 @@ TEMPLATE = r"""<!DOCTYPE html>
   </header>
 
   <div class="toolbar">
-    <div class="seg" id="srcSeg">
-      <button data-s="all" class="on">全部</button>
-      <button data-s="wb">WorkBuddy</button>
-      <button data-s="dsh">DSH</button>
-    </div>
+    <div class="seg" id="srcSeg"></div>
     <span class="tb-div"></span>
     <div class="seg" id="rangeSeg">
       <button data-r="7">近 7 天</button>
@@ -1545,7 +1544,9 @@ function renderTable(){
 const pad2 = n => String(n).padStart(2, '0');
 const dstr = dt => `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
 let RANGE = 'month';          // 默认本月
-let SRC = 'all';              // 数据来源：all / wb / dsh
+// 只装了一个软件就没有「全部」的意义，直接锁定到那一个
+const SRC_AVAIL = (D.sources && D.sources.length) ? D.sources : ['wb', 'dsh'];
+let SRC = SRC_AVAIL.length === 1 ? SRC_AVAIL[0] : 'all';
 let CUSTOM = {from: '', to: ''};   // 自定义区间，空值表示该端不限制
 let V = null;                 // 当前视图下的聚合结果
 
@@ -1755,13 +1756,22 @@ function onCustomDateChange(){
 dateFromEl.onchange = onCustomDateChange;
 dateToEl.onchange = onCustomDateChange;
 
-document.querySelectorAll('#srcSeg button').forEach(btn => {
-  btn.onclick = () => {
-    SRC = btn.dataset.s;
-    document.querySelectorAll('#srcSeg button').forEach(b => b.classList.toggle('on', b === btn));
-    renderAll();
-  };
-});
+const SRC_LABEL = {all: '全部', wb: 'WorkBuddy', dsh: 'DSH'};
+function renderSrcSeg(){
+  const host = document.getElementById('srcSeg');
+  // 只有一个来源时不出现「全部」——选它和选那个来源完全等价，纯属噪音
+  const opts = SRC_AVAIL.length === 1 ? SRC_AVAIL.slice() : ['all'].concat(SRC_AVAIL);
+  host.innerHTML = opts.map(s =>
+    `<button data-s="${s}"${s === SRC ? ' class="on"' : ''}>${SRC_LABEL[s] || s}</button>`).join('');
+  host.querySelectorAll('button').forEach(btn => {
+    btn.onclick = () => {
+      SRC = btn.dataset.s;
+      renderSrcSeg();
+      renderAll();
+    };
+  });
+}
+renderSrcSeg();
 
 document.querySelectorAll('#rangeSeg button').forEach(btn => {
   btn.onclick = () => {
