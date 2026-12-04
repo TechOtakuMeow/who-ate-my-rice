@@ -978,7 +978,7 @@ TEMPLATE = r"""<!DOCTYPE html>
   <header>
     <h1>白饭账本</h1>
     <div class="stamp">谁在吃白饭 · 数据快照 __STAMP__ · 本地会话日志统计<span id="arcHint"></span><br>
-      <span style="font-size:11.5px;opacity:.75">双击同目录的 launch.bat 可更新快照 · __PRICING__</span></div>
+      <span style="font-size:11.5px;opacity:.75">重新运行本工具即可更新快照 · __PRICING__</span></div>
   </header>
 
   <div class="toolbar">
@@ -1056,7 +1056,7 @@ TEMPLATE = r"""<!DOCTYPE html>
       <p><b>命中率</b> = 命中缓存的 input token ÷ input token 总量。命中部分通常按更低单价计费，也可能更快，所以这个数越高越省。</p>
       <p><b>首轮天然偏低</b>：新开会话时上下文要首次写入缓存，这一轮几乎全算未命中。第 2 轮起复用前文，命中率会跳到 90% 以上。所以不要用单轮数据判断优劣。</p>
       <p><b>拉低命中率的常见原因</b>：频繁新开会话；在会话里改动系统提示或大段文件内容导致前缀失效；两次提问间隔太久，缓存已过期；每轮都塞入大量新文件。 </p>
-      <p><b>积分性价比线</b>：把当前区间内「积分折算」的总金额除以「积分消耗」的总积分，得到 1 千积分等价多少钱。这是<b>抵扣价值</b>——1 积分抵 0.05 元的 API 用量，和各家刊例价对得上。注意它<b>不是你的购买成本</b>：WorkBuddy 是套餐订阅制，买套餐摊薄后每积分的实际单价通常远低于这个数。所以「低于此价买积分更划算」里的「价」，指的是你买套餐的单价。</p>
+      <p><b>积分性价比线</b>：把当前区间内「API 等价成本」除以「积分消耗」，得到每千积分等价多少钱。这个数通常在 30 元/千积分上下，和套餐实际售价接近——买套餐的单价低于它才划算，高于它不如直接调 API。注意它<b>不是你的账单</b>：WorkBuddy 是套餐订阅制，积分是买套餐拿到的，真正的支出是套餐费。</p>
       <p><b>两层计费，别混</b>：<br>
       ① <b>WorkBuddy 怎么扣你</b>：<span class="tag tg-c">积分</span> 走 WorkBuddy 套餐，扣 <b>WorkBuddy 积分</b>，不产生现金支出；<span class="tag tg-d">直连</span> 用你自己的 API Key 按 token 实付，<b>不扣 WorkBuddy 积分</b>（日志里 credit 为 0）；<span class="tag tg-f">免费</span> 是平台免费额度。<br>
       ② <b>厂商怎么收钱</b>：按量付费（元/百万 token，记在 <code>pricing.toml</code>，能算金额）；厂商订阅（包月，如 CodingPlan，折算不出单价）；厂商积分（各家自己的体系，汇率各不相同）。后两类本工具<b>不统计</b>。<br>
@@ -1110,29 +1110,43 @@ function renderKpis(){
   const perM = pc ? t.credit / (pc / 1e6) : 0;
   // 平衡点：这批用量如果改走 API 要花多少 ÷ 实际消耗的积分
   const balance = t.credit > 0 ? t.costCredit / t.credit * 1000 : 0;
+  // 用量总价值 = 积分那部分的 API 等价 + 直连实付
+  const totalVal = (t.costCredit || 0) + (t.costDirect || 0);
+  const directPct = totalVal ? (t.costDirect || 0) / totalVal * 100 : 0;
+
   const items = [];
   if (showCredit) {
     items.push({lab:'积分消耗', val:t.credit.toFixed(2), unit:'积分',
-                note:`每百万 input ${perM.toFixed(2)} 积分`, color:'#2f6fb3'});
+                note:`API 等价成本 <b style="color:#2f6fb3">${(t.costCredit||0).toFixed(2)}</b> 元`,
+                color:'#2f6fb3'});
   }
   items.push({lab:'直连花费', val:(t.costDirect||0).toFixed(2), unit:'元',
-              note: showCredit ? `积分折算 ${(t.costCredit||0).toFixed(2)} 元` : '按 API 刊例价估算',
+              note: showCredit
+                ? `合计 <b style="color:#c0504d">${totalVal.toFixed(2)}</b> 元 · 占 ${directPct.toFixed(1)}%`
+                : '按 API 刊例价估算',
               color:'#c0504d'});
   if (showCredit) {
     items.push({lab:'积分性价比线', val: balance ? balance.toFixed(2) : '—',
                 unit: balance ? '元/千积分' : '', note:'低于此价买积分更划算'});
   }
   items.push(
-    {lab:'缓存命中率', val:pct(t.hit,t.prompt), note:`命中 ${fmt(t.hit)} / 共 ${fmt(t.prompt)}`},
+    // 每百万 input 花多少积分，直接受命中率影响：命中部分按缓存价扣，便宜得多
+    {lab:'缓存命中率', val:pct(t.hit,t.prompt),
+     note: showCredit ? `每百万 input ${perM.toFixed(2)} 积分`
+                      : `命中 ${fmt(t.hit)} / 共 ${fmt(t.prompt)}`},
     {lab:'input', val:fmt(t.prompt), note:`未命中 ${fmt(t.miss)} · output ${fmt(t.out)}`},
-    {lab:'模型调用', val:t.calls.toLocaleString(), note:`${t.sessions} 个会话`}
+    {lab:'模型调用', val:t.calls.toLocaleString(),
+     note:`${t.sessions} 个会话`}
   );
-  document.getElementById('kpis').innerHTML = items.map(i => `
+  const kpis = document.getElementById('kpis');
+  kpis.innerHTML = items.map(i => `
     <div class="kpi">
       <div class="lab">${i.lab}</div>
       <div class="val" ${i.color?`style="color:${i.color}"`:''}>${i.val}${i.unit?`<small>${i.unit}</small>`:''}</div>
       <div class="note">${i.note}</div>
     </div>`).join('');
+  // 4 张卡（只看 DSH）时按 2×2 排，否则 auto-fit 会排成 3+1，右边空一大块
+  kpis.style.gridTemplateColumns = items.length === 4 ? 'repeat(2, 1fr)' : '';
 }
 
 /* ---------- 按天图 ---------- */
