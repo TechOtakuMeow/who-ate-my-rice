@@ -555,7 +555,8 @@ def main():
                 cost = cost_full = 0.0
             else:
                 priced_models.add(model)
-            rounds.append([int(ts), hit, miss, out, round(credit, 4), round(cost, 4), d, model])
+            rounds.append([int(ts), hit, miss, out, round(credit, 4), round(cost, 4), d, model,
+                           round(cost_full, 4)])
             agg["hit"] += hit
             agg["miss"] += miss
             agg["prompt"] += ptotal
@@ -661,7 +662,7 @@ def main():
             "start": ds["ts"],
             "end": ds["ts"],
             "rounds": [[ds["ts"], ds["hit"], ds["miss"], ds["out"], 0.0,
-                        round(cost, 4), d, model]],
+                        round(cost, 4), d, model, round(cost_full, 4)]],
         })
 
     sessions.sort(key=lambda s: s["start"])
@@ -1002,8 +1003,7 @@ TEMPLATE = r"""<!DOCTYPE html>
   <div class="kpis" id="kpis"></div>
 
   <section>
-    <h2>按天趋势</h2>
-    <p class="hint">柱状为 input token 的构成，折线为当天整体命中率（右轴）。命中率很高，所以柱子几乎全绿——柱顶那一小截红色就是未命中。</p>
+    <h2>token 消耗和缓存命中率</h2>
     <div class="legend">
       <span><i style="background:#2b8a6f"></i>命中缓存</span>
       <span><i style="background:#e07a5f"></i>未命中</span>
@@ -1014,7 +1014,7 @@ TEMPLATE = r"""<!DOCTYPE html>
 
   <section id="creditSection">
     <h2>每日积分消耗</h2>
-    <p class="hint">柱为当天实际消耗的积分，折线为「每百万 input token 花多少积分」——这条线越低，说明读同样多的内容花得越少。</p>
+    <p class="hint">折线越低，读同样多的内容花得越少。</p>
     <div class="legend">
       <span><i style="background:#2f6fb3"></i>积分消耗</span>
       <span><i style="background:#7fa7cf"></i>每百万 token 积分</span>
@@ -1024,7 +1024,7 @@ TEMPLATE = r"""<!DOCTYPE html>
 
   <section>
     <h2>每日直连消费</h2>
-    <p class="hint">柱为当天走「直连」计费的模型按 API 刊例价估算的费用，折线为「每百万 input 花多少钱」。走积分抵扣的调用不产生这笔费用。订阅套餐或赠送额度下，这是等价价值，不是账单。</p>
+    <p class="hint">只统计走「直连」的模型；走积分抵扣的不产生这笔费用。订阅套餐或赠送额度下，这是等价价值，不是账单。</p>
     <div class="legend">
       <span><i style="background:#c0504d"></i>直连实付</span>
       <span><i style="background:#e39b96"></i>每百万 input 花费</span>
@@ -1034,7 +1034,7 @@ TEMPLATE = r"""<!DOCTYPE html>
 
   <section id="modelSection">
     <h2>按模型</h2>
-    <p class="hint">同一批日志里出现过的模型及其缓存表现。</p>
+    <p class="hint">同一模型被两个工具用过时会拆成两行，左侧色条区分来源。</p>
     <div id="modelList"></div>
   </section>
 
@@ -1129,18 +1129,28 @@ function renderKpis(){
     items.push({lab:'积分性价比线', val: balance ? balance.toFixed(2) : '—',
                 unit: balance ? '元/千积分' : '', note:'低于此价买积分更划算'});
   }
+  // 缓存省下的钱 = 全部未命中要花的钱 - 实际花的钱
+  const saved = Math.max(0, (t.costFull || 0) - (t.cost || 0));
   items.push(
     // 每百万 input 花多少积分，直接受命中率影响：命中部分按缓存价扣，便宜得多
     {lab:'缓存命中率', val:pct(t.hit,t.prompt),
-     note: showCredit ? `每百万 input ${perM.toFixed(2)} 积分`
-                      : `命中 ${fmt(t.hit)} / 共 ${fmt(t.prompt)}`},
-    {lab:'input', val:fmt(t.prompt), note:`未命中 ${fmt(t.miss)} · output ${fmt(t.out)}`},
+     note:`省下 <b style="color:#2b8a6f">${saved.toFixed(2)}</b> 元`
+          + (showCredit ? ` · ${perM.toFixed(2)} 积分/百万` : ''),
+     title:'柱顶那截红色就是未命中。省下的钱 = 假设全部未命中要花的金额 - 实际花的金额。'},
+    {lab:'input token', val:fmt(t.prompt), note:`未命中 ${fmt(t.miss)} · output ${fmt(t.out)}`},
     {lab:'模型调用', val:t.calls.toLocaleString(),
      note:`${t.sessions} 个会话`}
   );
+  if (showCredit) {
+    const idx = items.findIndex(i => i.lab === '积分性价比线');
+    if (idx >= 0) items[idx].title =
+      '每千积分的 API 等价价值 = API 等价成本 ÷ 积分 × 1000。\n'
+      + '实测通常在 30 元上下，和套餐实际售价接近。\n'
+      + '官方名义的 50 元/千积分是「抵扣价」，不等于你买积分的实际成本。';
+  }
   const kpis = document.getElementById('kpis');
   kpis.innerHTML = items.map(i => `
-    <div class="kpi">
+    <div class="kpi" ${i.title?`title="${i.title}"`:''}>
       <div class="lab">${i.lab}</div>
       <div class="val" ${i.color?`style="color:${i.color}"`:''}>${i.val}${i.unit?`<small>${i.unit}</small>`:''}</div>
       <div class="note">${i.note}</div>
@@ -1619,6 +1629,8 @@ function computeView(){
       if (o) {
         o.hit += r[1]; o.miss += r[2]; o.prompt += r[1] + r[2];
         o.out += r[3]; o.credit += r[4]; o.cost += cost; o.calls += 1;
+        // r[8] 是「全部未命中」的成本，和实际成本的差值就是缓存省下的钱
+        o.costFull += (r[8] || cost);
         if (kind === 'direct') o.costDirect += cost;
         if (kind === 'credit') o.promptCredit += r[1] + r[2];
       }
