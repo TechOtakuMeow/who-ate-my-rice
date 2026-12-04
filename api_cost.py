@@ -10,7 +10,13 @@
 import datetime
 import glob
 import os
+import sys
 from collections import defaultdict
+
+# 嵌入式/精简版 Python 不会自动把脚本目录加进 sys.path，这里显式补上
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
 
 import build_dashboard as bd
 

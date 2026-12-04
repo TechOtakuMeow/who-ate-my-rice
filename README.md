@@ -55,21 +55,40 @@ WorkBuddy 每次模型调用都会在本地日志里留下 usage 记录（输入
 
 ## 快速开始
 
-### Windows（推荐）
+### Windows 免安装版（不想装 Python 就用这个）
+
+下载 `workbuddy-usage-dashboard-v1.0.0-win64.zip`，解压到任意目录，双击 **`启动.bat`**。
+
+包里自带 Python 3.13 运行时，不需要安装任何东西。刷新数据就再双击一次；卸载等于删掉文件夹。首次运行会扫描日志并自动打开浏览器。
+
+### Windows 源码版（已有 Python 3.11+）
 
 1. 把整个目录放到任意位置
 2. 双击 `launch.bat`
 
 它会自动找到 WorkBuddy 自带的 Python，重新扫描日志、生成 `token_dashboard.html` 并打开浏览器。想再刷新数据，再双击一次即可。
 
+### macOS / Linux
+
+目前只提供源码包（作者没有 Mac/Linux 设备，未做打包验证）。装好 Python 3.11+ 后：
+
+```bash
+python3 build_dashboard.py
+open token_dashboard.html          # macOS
+xdg-open token_dashboard.html      # Linux
+```
+
 ### 命令行
 
 ```bash
 python build_dashboard.py          # 生成面板
 python api_cost.py                 # 只在终端输出花费明细，不出 HTML
+python update_prices.py            # 检查价格表是否该更新了
 ```
 
-只依赖 Python 3.8+ 标准库，无需 pip 安装任何东西。
+只依赖 Python 3.11+ 标准库，无需 pip 安装任何东西。
+
+> 为什么是 3.11：读价格表用的 `tomllib` 从 3.11 才进标准库。低于这个版本会直接报 `ModuleNotFoundError`。
 
 ## 数据从哪来
 

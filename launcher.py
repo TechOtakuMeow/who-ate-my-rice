@@ -13,7 +13,10 @@ LOG = BASE / "_last_run.log"
 
 
 def find_python():
-    """优先用 WorkBuddy 自带的 Python，其次当前解释器，最后 PATH 里的 python。"""
+    """优先用同目录自带的 Python（绿色版），其次 WorkBuddy 自带的，最后当前解释器。"""
+    bundled = BASE / "python" / "python.exe"
+    if bundled.is_file():
+        return str(bundled)
     root = Path.home() / ".workbuddy" / "binaries" / "python" / "versions"
     if root.is_dir():
         for d in sorted(root.iterdir(), reverse=True):
