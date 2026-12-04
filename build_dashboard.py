@@ -1110,21 +1110,29 @@ function renderKpis(){
   const perM = pc ? t.credit / (pc / 1e6) : 0;
   // 平衡点：这批用量如果改走 API 要花多少 ÷ 实际消耗的积分
   const balance = t.credit > 0 ? t.costCredit / t.credit * 1000 : 0;
-  // 用量总价值 = 积分那部分的 API 等价 + 直连实付
-  const totalVal = (t.costCredit || 0) + (t.costDirect || 0);
-  const directPct = totalVal ? (t.costDirect || 0) / totalVal * 100 : 0;
+  // API 直连的 token 占比：反映多少活是花真钱干的，多少是花积分干的
+  let tokAll = 0, tokApi = 0;
+  (V.byModel || []).forEach(m => {
+    const n = (m.prompt || 0) + (m.out || 0);
+    tokAll += n;
+    if (m.kind === 'direct') tokApi += n;
+  });
+  const apiTokPct = tokAll ? tokApi / tokAll * 100 : 0;
 
   const items = [];
   if (showCredit) {
     items.push({lab:'积分消耗', val:t.credit.toFixed(2), unit:'积分',
-                note:`API 等价成本 <b style="color:#2f6fb3">${(t.costCredit||0).toFixed(2)}</b> 元`,
-                color:'#2f6fb3'});
+                note:`折合 API 价值 <b style="color:#2f6fb3">${(t.costCredit||0).toFixed(2)}</b> 元`,
+                color:'#2f6fb3',
+                title:'积分是折算出来的等价价值，不是真金白银。\n'
+                     +'积分可能来自直接购买、套餐、活动赠送，实际成本各不相同。'});
   }
   items.push({lab:'直连花费', val:(t.costDirect||0).toFixed(2), unit:'元',
-              note: showCredit
-                ? `合计 <b style="color:#c0504d">${totalVal.toFixed(2)}</b> 元 · 占 ${directPct.toFixed(1)}%`
-                : '按 API 刊例价估算',
-              color:'#c0504d'});
+              note: showCredit ? `API token 占 ${apiTokPct.toFixed(1)}%`
+                               : '全部走 API 按量付费',
+              color:'#c0504d',
+              title:'这是真金白银花掉的钱，按 API 刊例价计算。\n'
+                   +'副标题的占比表示：多少 token 是走 API 付费跑的，其余走积分。'});
   if (showCredit) {
     items.push({lab:'积分性价比线', val: balance ? balance.toFixed(2) : '—',
                 unit: balance ? '元/千积分' : '', note:'低于此价买积分更划算'});
@@ -1136,7 +1144,9 @@ function renderKpis(){
     {lab:'缓存命中率', val:pct(t.hit,t.prompt),
      note:`省下 <b style="color:#2b8a6f">${saved.toFixed(2)}</b> 元`
           + (showCredit ? ` · ${perM.toFixed(2)} 积分/百万` : ''),
-     title:'柱顶那截红色就是未命中。省下的钱 = 假设全部未命中要花的金额 - 实际花的金额。'},
+     title:'柱顶那截红色就是未命中。\n'
+          +'省下的钱 = 假设全部未命中要花的金额 − 实际花的金额。\n'
+          +'「积分/百万」的分母是 input token，命中部分按缓存价扣，所以命中率越高这个数越低。'},
     {lab:'input token', val:fmt(t.prompt), note:`未命中 ${fmt(t.miss)} · output ${fmt(t.out)}`},
     {lab:'模型调用', val:t.calls.toLocaleString(),
      note:`${t.sessions} 个会话`}
@@ -1144,9 +1154,11 @@ function renderKpis(){
   if (showCredit) {
     const idx = items.findIndex(i => i.lab === '积分性价比线');
     if (idx >= 0) items[idx].title =
-      '每千积分的 API 等价价值 = API 等价成本 ÷ 积分 × 1000。\n'
-      + '实测通常在 30 元上下，和套餐实际售价接近。\n'
-      + '官方名义的 50 元/千积分是「抵扣价」，不等于你买积分的实际成本。';
+      '每千积分能抵多少 API 用量，按各家刊例价折算。\n\n'
+      + '怎么用：能以低于这个数的价格买到积分，就买积分；\n'
+      + '买不到，不如直接给 API 充值。\n\n'
+      + '实测通常在 30 元上下。官方名义的 50 元/千积分是「抵扣价」，\n'
+      + '不等于你买积分的实际成本——套餐和活动会把单价压得更低。';
   }
   const kpis = document.getElementById('kpis');
   kpis.innerHTML = items.map(i => `
