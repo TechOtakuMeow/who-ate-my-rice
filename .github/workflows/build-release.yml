@@ -1,0 +1,160 @@
+name: build-release
+
+# 打 tag 时出全平台产物并挂到 Release；也可在 Actions 页面手动试构建。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  # ---------- Windows：内置 Python，解压即用 ----------
+  windows:
+    name: windows-x64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 打包（免安装版 + 精简版）
+        shell: bash
+        run: |
+          VER="${GITHUB_REF_NAME:-v0.0.0-dev}"
+          python tools/build_win_package.py --version "$VER" --out dist --cache .cache
+
+      - name: 冒烟测试（解压后内置运行时可用）
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem dist -Filter "*-win64.zip" | Select-Object -First 1
+          if (-not $zip) { throw "没有找到免安装版 zip" }
+          Expand-Archive -Path $zip.FullName -DestinationPath smoke -Force
+          $dir = Get-ChildItem smoke -Directory | Select-Object -First 1
+          $py = Join-Path $dir.FullName "python\python.exe"
+          if (-not (Test-Path $py)) { throw "包里缺少 python.exe" }
+          & $py -c "import sys, tomllib, sqlite3; print('runtime', sys.version.split()[0])"
+          if ($LASTEXITCODE -ne 0) { throw "内置运行时不可用" }
+
+          # 空数据目录下应正常报错退出（退出码 1），而不是崩溃
+          $env:WBTD_ROOT = Join-Path $env:RUNNER_TEMP "empty"
+          $env:WBTD_EXTRA_ROOTS = $env:WBTD_ROOT
+          New-Item -ItemType Directory -Force -Path $env:WBTD_ROOT | Out-Null
+          Push-Location $dir.FullName
+          & $py build_dashboard.py
+          $code = $LASTEXITCODE
+          Pop-Location
+          Write-Host "退出码：$code"
+          if ($code -ge 126) { throw "脚本崩溃，退出码 $code" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/*.zip
+          if-no-files-found: error
+
+  # ---------- Linux / macOS：PyInstaller 单文件 ----------
+  unix:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu 22.04 而非 latest：产物绑定构建机的 glibc 版本。
+          # 22.04 是 glibc 2.35，能覆盖 Ubuntu 22.04+ / Debian 12+ / Fedora 36+ / RHEL 9+。
+          # 换成 24.04（glibc 2.39）会白白丢掉一整批用户。
+          - os: ubuntu-22.04
+            label: linux-x86_64
+          # macOS 双架构：13 是 Intel，14 是 Apple Silicon，二进制不通用
+          - os: macos-13
+            label: macos-x86_64
+          - os: macos-14
+            label: macos-arm64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 安装 PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pyinstaller>=6,<7"
+
+      - name: 构建单文件可执行程序
+        run: python -m PyInstaller --clean --noconfirm build.spec
+
+      - name: 冒烟测试
+        shell: bash
+        run: |
+          set -uo pipefail
+          BIN=./dist/workbuddy-usage-dashboard
+          test -x "$BIN" || { echo "产物没有可执行权限"; exit 1; }
+          file "$BIN" || true
+          ls -lh "$BIN"
+
+          # 场景 1：完全没数据。预期退出码 1，不能是崩溃（127/134/139）
+          mkdir -p /tmp/empty
+          WBTD_ROOT=/tmp/empty WBTD_EXTRA_ROOTS=/tmp/empty WBTD_DSH_ROOT=/tmp/nonexist \
+            "$BIN" || code=$?
+          code=${code:-0}
+          echo "无数据场景退出码：$code"
+          case "$code" in
+            127|134|139) echo "产物无法正常启动"; exit 1 ;;
+          esac
+
+          # 场景 2：只有 DSH，没有 WorkBuddy。这是真实用户组合，必须能出面板
+          mkdir -p /tmp/out
+          python tools/make_fake_dsh.py /tmp/dsh
+          WBTD_ROOT=/tmp/empty WBTD_EXTRA_ROOTS=/tmp/empty \
+            WBTD_DSH_ROOT=/tmp/dsh/storages/session_projcache/sessions \
+            WBTD_OUT=/tmp/out "$BIN" || true
+          test -f /tmp/out/token_dashboard.html || { echo "只有 DSH 时没能生成面板"; exit 1; }
+          grep -q "DSH" /tmp/out/token_dashboard.html || { echo "面板里没有 DSH 数据"; exit 1; }
+          echo "DSH-only 场景通过"
+
+      - name: 打包成 tar.gz
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="${GITHUB_REF_NAME:-v0.0.0-dev}"
+          OUT="workbuddy-usage-dashboard-${VER}-${{ matrix.label }}.tar.gz"
+          tar -czf "$OUT" -C dist workbuddy-usage-dashboard
+          echo "ASSET=${OUT}" >> "$GITHUB_ENV"
+          echo "--- 包内清单 ---"
+          tar -tzf "$OUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.label }}
+          path: ${{ env.ASSET }}
+          if-no-files-found: error
+
+  # ---------- 汇总挂到 Release ----------
+  publish:
+    name: publish
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows, unix]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+
+      - name: 整理产物
+        run: |
+          mkdir -p release
+          find assets -type f \( -name '*.zip' -o -name '*.tar.gz' \) -exec cp {} release/ \;
+          ls -lh release
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          draft: false
+          generate_release_notes: false

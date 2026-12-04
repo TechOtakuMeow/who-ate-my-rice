@@ -37,10 +37,33 @@ def _work_dir():
     return os.path.dirname(os.path.abspath(__file__))
 
 
+def _workbuddy_root():
+    """WorkBuddy 的会话日志根目录。
+
+    Windows 上确认是 ~/.workbuddy/projects；macOS / Linux 没条件实测，
+    按「应用自管点目录 → macOS 惯例 → Linux 惯例」的顺序探测，
+    哪个存在用哪个。环境变量 WBTD_ROOT 始终优先。
+    """
+    explicit = os.environ.get("WBTD_ROOT")
+    if explicit:
+        return os.path.normpath(explicit)
+    candidates = [
+        "~/.workbuddy/projects",
+        "~/Library/Application Support/WorkBuddy/projects",
+        "~/.config/WorkBuddy/projects",
+    ]
+    for c in candidates:
+        p = os.path.expanduser(c)
+        if os.path.isdir(p):
+            return os.path.normpath(p)
+    # 都没找到时返回首选路径，报错信息里指出来更直观
+    return os.path.normpath(os.path.expanduser(candidates[0]))
+
+
 SRC_DIR = _src_dir()
 WORK_DIR = _work_dir()
 
-ROOT = os.path.normpath(os.environ.get("WBTD_ROOT") or os.path.expanduser("~/.workbuddy/projects"))
+ROOT = _workbuddy_root()
 OUT = os.path.join(WORK_DIR, "token_dashboard.html")
 
 # 价格表：默认读资源目录下的 pricing.toml，可用环境变量指向别处。
@@ -415,9 +438,25 @@ def iter_records(path):
 
 # ---------- DeepSeekHarness ----------
 def dsh_cache_dir():
-    """DSH 的会话投影缓存目录，不存在返回 None。"""
-    p = os.path.expanduser("~/.dsh/storages/session_projcache/sessions")
-    return p if os.path.isdir(p) else None
+    """DSH 的会话投影缓存目录，不存在返回 None。
+
+    Windows 上确认在 ~/.dsh；macOS / Linux 同样没条件实测，按候选顺序探测。
+    桌面版和命令行版共用 ~/.dsh，所以它排第一位。
+    """
+    explicit = os.environ.get("WBTD_DSH_ROOT")
+    if explicit:
+        return explicit if os.path.isdir(explicit) else None
+    tail = os.path.join("storages", "session_projcache", "sessions")
+    candidates = [
+        os.path.join("~/.dsh", tail),
+        os.path.join("~/Library/Application Support/@deepseek-ai/dsh-desktop", tail),
+        os.path.join("~/.config/@deepseek-ai/dsh-desktop", tail),
+    ]
+    for c in candidates:
+        p = os.path.expanduser(c)
+        if os.path.isdir(p):
+            return p
+    return None
 
 
 def collect_dsh_sessions():
@@ -464,8 +503,15 @@ def collect_dsh_sessions():
 
 def main():
     files, archived_paths = collect_log_files()
-    if not files:
-        print("没找到会话日志: " + ROOT)
+    # 没有 WorkBuddy 日志不代表没数据——用户可能只装了 DeepSeekHarness。
+    # DSH 的数据来自 ~/.dsh，跟 ROOT 没有关系，所以先把它收上来一起判断。
+    dsh_sessions = collect_dsh_sessions()
+    if not files and not dsh_sessions:
+        print("没有找到任何用量数据")
+        print("  WorkBuddy 日志目录: " + ROOT + ("（不存在）" if not os.path.isdir(ROOT) else "（空的）"))
+        dsh_dir = dsh_cache_dir()
+        print("  DSH 缓存目录: " + (dsh_dir if dsh_dir else "未找到 ~/.dsh/storages/session_projcache"))
+        print("如果你确实在用其中某个工具，检查上面的路径是否与实际安装位置一致。")
         return 1
 
     sessions = []
@@ -563,7 +609,6 @@ def main():
     # ---------- 并入 DeepSeekHarness 的用量 ----------
     # DSH 走 DeepSeek 官方账号按 token 实付，不涉及 WorkBuddy 积分，
     # 所以 credit 恒为 0，后面按模型累计积分判定时会自动归到「直连」。
-    dsh_sessions = collect_dsh_sessions()
     for ds in dsh_sessions:
         dt_obj = datetime.datetime.fromtimestamp(ds["ts"] / 1000)
         d = dt_obj.strftime("%Y-%m-%d")
