@@ -2,6 +2,10 @@
 
 统计本机 AI 编程工具的 token 用量、缓存命中率、积分去向和 API 花费，一屏看清谁在吃白饭。
 
+> **名字由来**：DeepSeek 的蓝鲸 Logo 被网友戏称「大肥鱼」。在那套民间人设里，烧 token 叫「吃白饭」，循环输出叫「偷我 token」，干活不干正事叫「吃白饭不干活」。
+>
+> 这个工具干的就是记账——谁吃了多少、什么时候吃的、折成钱是多少。中文叫「白饭账本」，英文 `who-ate-my-rice` 是同一件事的两种问法：一个在记账，一个在查账。
+
 目前支持 **WorkBuddy** 和 **DeepSeekHarness（DSH）**：装了哪个读哪个，两个都装就一起统计，一个都没有会提示实际查找的路径。
 
 > A single-file dashboard that turns your local AI coding tool session logs into token / cache-hit / credit / cost analytics. Supports WorkBuddy and DeepSeekHarness.
@@ -25,16 +29,18 @@ WorkBuddy 每次模型调用都会在本地日志里留下 usage 记录（输入
 
 ## 功能
 
-**顶部 6 张概览卡**
+**顶部概览卡**
 
 | 卡片 | 含义 |
 |---|---|
-| 积分消耗 | 走 WorkBuddy 套餐扣的积分 |
+| 积分消耗 | 走 WorkBuddy 套餐扣的积分（只看 DSH 时不显示） |
 | 直连花费 | 直连 API 实付的钱（元），按 `pricing.toml` 估算 |
-| 积分性价比线 | 每千积分等价多少钱，买积分低于此价才划算 |
+| 积分性价比线 | 每千积分等价多少钱，买积分低于此价才划算（只看 DSH 时不显示） |
 | 缓存命中率 | 命中 input ÷ 总 input |
 | input | 总输入量（M） |
 | 模型调用 | 调用次数 / 会话数 |
+
+两个工具都有数据时是 6 张，只看 DSH 时是 4 张。
 
 **四张图表与分析**
 
@@ -46,6 +52,14 @@ WorkBuddy 每次模型调用都会在本地日志里留下 usage 记录（输入
 **会话明细**
 
 每行一个会话：标题、开始 / 最后对话时间、轮次、input、命中率（小圆环）、积分与 API 消费（带比例条）、output。点开可看逐轮命中率曲线。
+
+**来源筛选**
+
+顶部有「全部 / WorkBuddy / DSH」开关。只装了一个工具时，开关自动锁定到那一个，不显示「全部」——选它和选那个来源完全等价，纯属噪音。
+
+只看 DSH 时，积分相关的卡片、图表和表格列会整块隐藏：DSH 走 DeepSeek 官方账号按 token 实付，不产生 WorkBuddy 积分，那几项对它没有意义。
+
+明细表和按模型表最左侧有来源色条：**绿色 = WorkBuddy，蓝色 = DSH**。同一个模型被两个工具用过时会拆成两行，不会混在一起。
 
 **时间筛选**
 
@@ -59,14 +73,16 @@ WorkBuddy 每次模型调用都会在本地日志里留下 usage 记录（输入
 
 ### Windows：两个版本
 
-这个工具统计的是 WorkBuddy 的用量，用它的机器上一定有 WorkBuddy —— 而 WorkBuddy 自带 Python。**所以精简版是默认选择。**
+如果你装了 WorkBuddy，它自带 Python，**精简版是默认选择**——44 KB，下载快。
+
+只装 DSH 的话不适用：DSH 自带的是 Node.js，没有 Python，直接用免安装版。
 
 | 版本 | 大小 | 适合谁 |
 |---|---|---|
-| **精简版**（推荐） | 44 KB | 装了 WorkBuddy 就能直接跑，启动器会自动找到它自带的 Python |
-| **免安装版**（备用） | 10.5 MB | Python 探测失败时的兜底，自带 3.13 运行时，双击就跑 |
+| **精简版**（装了 WorkBuddy 就用这个） | 44 KB | 启动器会自动找到 WorkBuddy 自带的 Python |
+| **免安装版**（兜底） | 10.5 MB | 自带 3.13 运行时，双击就跑，不依赖任何环境 |
 
-两者功能完全一样，区别只在 Python 从哪来。选哪个都行。
+两者功能完全一样，区别只在 Python 从哪来。
 
 精简版找 Python 的顺序：WorkBuddy 自带的 → 系统 PATH 里的 → 都没有则提示去哪下载。注意 Windows 自带的 `WindowsApps\python.exe` 是应用商店占位程序，`where python` 能查到但跑不起来，所以启动器会实际执行一次 `import tomllib` 验证，不会误判。
 
@@ -125,7 +141,7 @@ python update_prices.py            # 检查价格表是否该更新了
 
 ## 数据从哪来
 
-扫描两个位置，逐行找带 `usage` 字段的记录：
+先扫 WorkBuddy 的实时日志和归档目录，逐行找带 `usage` 字段的记录；DSH 的数据在另一处，单独读取（见下一节）。
 
 | 位置 | 说明 |
 |---|---|
@@ -152,7 +168,7 @@ WBTD_EXTRA_ROOTS="D:\备份\wb日志;E:\另一个位置" python build_dashboard.
 
 ### DeepSeekHarness（DSH）
 
-本机装了 DSH 的话，它的用量会自动并入同一张面板，会话明细里带 `DSH` 标签。
+本机装了 DSH 的话，它的用量会自动并入同一张面板，明细表里用**蓝色色条**标出来（绿色是 WorkBuddy）。
 
 数据来自 `~/.dsh/storages/session_projcache/sessions/session-*.json` —— DSH 的会话投影缓存，未压缩，直接读。没有这个目录就跳过，不影响 WorkBuddy 部分。
 
