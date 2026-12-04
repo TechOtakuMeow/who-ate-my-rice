@@ -18,13 +18,15 @@ import build_dashboard as bd
 
 
 def main():
-    files = glob.glob(os.path.expanduser("~/.workbuddy/projects/*/*.jsonl"))
+    # 与面板共用同一套扫描逻辑：实时日志 + archive/ 归档，按会话去重
+    files, _archived = bd.collect_log_files()
     if not files:
         print("没找到日志")
         return
 
     agg = defaultdict(lambda: defaultdict(float))
     days = defaultdict(lambda: defaultdict(float))
+    unpriced = {"calls": 0, "tokens": 0, "models": set()}
 
     for path in files:
         for o in bd.iter_records(path):
@@ -34,12 +36,18 @@ def main():
             hit, miss, _write, _tot, out, _credit = got
             ts = o.get("timestamp") or 0
             model = (o.get("providerData") or {}).get("model") or "unknown"
-            fam = bd.api_family(model)
+            row_key, _entry = bd.resolve_model(model)
+            fam = row_key or "未定价"
 
             dt = datetime.datetime.fromtimestamp(ts / 1000) if ts else datetime.datetime.now()
             slot = "peak" if bd.is_peak(dt) else "off"
 
             cost, full = bd.api_cost(hit, miss, out, model, dt)
+            if cost is None:                      # 价格表里没有这个模型
+                unpriced["calls"] += 1
+                unpriced["tokens"] += hit + miss + out
+                unpriced["models"].add(model)
+                cost = full = 0.0
 
             k = (fam, slot)
             agg[k]["hit"] += hit
@@ -62,7 +70,7 @@ def main():
     out = sum(v["out"] for v in agg.values())
 
     print("=" * 62)
-    print("按 DeepSeek 官方 API 价估算（人民币，含高峰/空闲分时）")
+    print("按 pricing.toml 估算（人民币，含分时与汇率折算）")
     print("=" * 62)
     print("总花费        : %.2f 元" % total)
     print("如果无缓存    : %.2f 元  （缓存省下 %.2f 元，%.1f%%）"
@@ -73,14 +81,14 @@ def main():
     print("每百万 input  : %.2f 元" % (total / ((hit + miss) / 1e6) if (hit + miss) else 0))
     print()
 
-    print("%-8s %-6s %10s %10s %10s %10s" % ("模型", "时段", "调用", "命中M", "未命中M", "费用元"))
+    print("%-16s %-6s %8s %10s %10s %10s" % ("价格条目", "时段", "调用", "命中M", "未命中M", "费用元"))
     print("-" * 62)
     for (fam, slot), v in sorted(agg.items(), key=lambda kv: -kv[1]["cost"]):
-        print("%-8s %-6s %10d %10.2f %10.2f %10.2f"
+        print("%-16s %-6s %8d %10.2f %10.2f %10.2f"
               % (fam, "高峰" if slot == "peak" else "空闲",
                  int(v["calls"]), v["hit"] / 1e6, v["miss"] / 1e6, v["cost"]))
     print("-" * 62)
-    print("%-8s %-6s %10d %10.2f %10.2f %10.2f"
+    print("%-16s %-6s %8d %10.2f %10.2f %10.2f"
           % ("合计", "", sum(int(v["calls"]) for v in agg.values()),
              hit / 1e6, miss / 1e6, total))
     print()
@@ -93,8 +101,17 @@ def main():
               % (d, v["cost"], v["hit"] / 1e6, v["miss"] / 1e6))
 
     print()
-    print("说明：模型名按 family 归类（含 pro 走 pro 价，其余走 flash 价）；")
-    print("      未计法定节假日（11 月无），未计 Search/Fetch/OCR/语音等附加服务。")
+    if unpriced["calls"]:
+        print("⚠ 未定价：%d 次调用 / %.2f M token，未计入上方金额"
+              % (unpriced["calls"], unpriced["tokens"] / 1e6))
+        print("   涉及模型：" + "、".join(sorted(unpriced["models"])))
+        print("   在 pricing.toml 里补一条即可纳入统计。")
+    else:
+        print("全部调用均已定价。")
+    print()
+    print("说明：单价来自 pricing.toml（%s），未计法定节假日、折扣与赠送额度；"
+          % bd.PRICING_SOURCE)
+    print("      未计 Search/Fetch/OCR/语音等附加服务。仅供参考，不是账单。")
 
 
 if __name__ == "__main__":

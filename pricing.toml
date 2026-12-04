@@ -1,0 +1,383 @@
+# ============================================================
+# Token 用量面板 · 价格表（离线）
+# ============================================================
+# 本工具**不会主动联网**。所有单价都在这个文件里，改了立即生效。
+# 估算值仅供参考，不构成账单。厂商调价后请手动改这里。
+#
+# 字段说明
+#   match       模型名匹配模式（支持 * 通配）。**从上往下逐条试，先命中先用**，
+#               所以具体的写在前面、笼统的写在后面。键名只是标识，不参与匹配。
+#   currency    CNY 或 USD。USD 会按 meta.usd_cny 折算成人民币。
+#   peak / off  可选。写了就按时段分档（目前只有 DeepSeek 用这套）；不写就是单一价。
+#   cache_hit   命中缓存的输入单价
+#   input       未命中缓存的输入单价
+#   output      输出单价
+#   单价单位     元（或美元）/ 百万 token
+#   source      价目页地址，便于核对
+#   updated     这条价格最后一次核对日期
+#
+# 没有匹配到任何条目的模型 → 显示「未定价」，只统计 token，不计金额。
+# ============================================================
+
+[meta]
+schema = 1
+updated = "2026-12-04"
+currency = "CNY"
+# 美元→人民币的快照汇率。离线拿不到实时汇率，用这个固定值折算，界面会标日期。
+usd_cny = 7.20
+usd_cny_date = "2026-12-04"
+
+
+# ============================================================
+# 一、智谱 GLM（bigmodel.cn）
+# 顺序要紧：flashx → flash → 5.4 → 5.3 → 5.2，否则 glm-5.3-flash
+# 会被 "glm-5.3" 抢先匹配、按 8 元计价。
+# GLM-5.3-Flash 官方有限时五折（0.4/0.115/1.4），这里按标准价记，避免折扣到期后失真。
+# ============================================================
+
+[models."glm-5.3-flashx"]
+match = ["glm-5.3-flashx*"]
+vendor = "zhipu"
+currency = "CNY"
+input = 2.0
+cache_hit = 0.57
+output = 7.0
+updated = "2026-12-04"
+source = "https://bigmodel.cn/pricing"
+
+[models."glm-5.3-flash"]
+match = ["glm-5.3-flash"]
+vendor = "zhipu"
+currency = "CNY"
+input = 0.8
+cache_hit = 0.23
+output = 2.8
+updated = "2026-12-04"
+source = "https://bigmodel.cn/pricing"
+
+[models."glm-5.4"]
+match = ["glm-5.4*"]
+vendor = "zhipu"
+currency = "CNY"
+input = 8.0
+cache_hit = 2.0
+output = 28.0
+updated = "2026-12-04"
+source = "https://bigmodel.cn/pricing"
+
+[models."glm-5.3"]
+match = ["glm-5.3"]
+vendor = "zhipu"
+currency = "CNY"
+input = 8.0
+cache_hit = 2.0
+output = 28.0
+updated = "2026-12-04"
+source = "https://bigmodel.cn/pricing"
+
+[models."glm-5.2"]
+match = ["glm-5.2*"]
+vendor = "zhipu"
+currency = "CNY"
+input = 8.0
+cache_hit = 2.0
+output = 28.0
+updated = "2026-12-04"
+source = "https://bigmodel.cn/pricing"
+
+
+# ============================================================
+# 二、月之暗面 Kimi（platform.kimi.com，国内站人民币价）
+# ============================================================
+
+[models."kimi-k3.1-pro"]
+match = ["kimi-k3.1-pro"]
+vendor = "moonshot"
+currency = "CNY"
+input = 13.0
+cache_hit = 1.30
+output = 68.0
+updated = "2026-12-04"
+source = "https://platform.kimi.com/docs/pricing/chat"
+
+
+# ============================================================
+# 三、MiniMax（platform.minimax.cn）
+# ============================================================
+
+[models."minimax-m4"]
+match = ["minimax-m4"]
+vendor = "minimax"
+currency = "CNY"
+input = 5.0
+cache_hit = 0.30
+output = 20.0
+updated = "2026-12-04"
+source = "https://platform.minimax.cn/docs/pricing/overview"
+
+[models."minimax-m3.1-flash"]
+match = ["minimax-m3.1-flash*"]
+vendor = "minimax"
+currency = "CNY"
+input = 1.0
+cache_hit = 0.10
+output = 4.0
+updated = "2026-12-04"
+source = "https://platform.minimax.cn/docs/pricing/overview"
+
+
+# ============================================================
+# 四、阶跃星辰 Step（platform.stepfun.com）
+# ============================================================
+
+[models."step-5"]
+match = ["step-5*"]
+vendor = "stepfun"
+currency = "CNY"
+input = 7.0
+cache_hit = 0.70
+output = 20.0
+updated = "2026-12-04"
+source = "https://platform.stepfun.com/docs/zh/guides/pricing/details"
+
+
+# ============================================================
+# 五、免费额度：名字里带 free 的一律按 0 计
+# 必须排在 hy4 之前，否则 hy4-flash-free 会被 "*hy4*" 抢先匹配成付费价。
+# ============================================================
+
+[models."free"]
+match = ["*free*"]
+vendor = "any"
+currency = "CNY"
+cache_hit = 0
+input = 0
+output = 0
+updated = "2026-12-04"
+
+
+# ============================================================
+# 六、腾讯混元 Hy（cloud.tencent.com）
+# 同样注意顺序：hy4-flash 要排在 hy4 前面。
+# 腾讯云 TokenHub 2026-12-31 前按刊例价 5 折，这里记刊例价。
+# ============================================================
+
+[models."hy4-flash"]
+match = ["hy4-flash"]
+vendor = "tencent"
+currency = "CNY"
+input = 0.5
+cache_hit = 0.02
+output = 2.0
+updated = "2026-12-04"
+source = "https://cloud.tencent.com.cn/document/product/213/130055"
+
+[models."hy4"]
+match = ["hy4"]
+vendor = "tencent"
+currency = "CNY"
+input = 6.0
+cache_hit = 0.30
+output = 18.0
+updated = "2026-12-04"
+source = "https://cloud.tencent.com.cn/document/product/213/130055"
+
+
+# ============================================================
+# 七、DeepSeek（api-docs.deepseek.com）
+# 唯一分时计价的：高峰为北京时间工作日 9:00-12:00、14:00-18:00，
+# 其余时段（含周末与法定节假日）按空闲价，即高峰的一半。
+# ============================================================
+
+[models."deepseek-pro"]
+match = ["*deepseek*pro*"]
+vendor = "deepseek"
+currency = "CNY"
+peak = { cache_hit = 0.30, input = 9.0, output = 27.0 }
+off = { cache_hit = 0.15, input = 4.5, output = 13.5 }
+updated = "2026-12-04"
+source = "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/"
+
+[models."deepseek-flash"]
+match = ["*deepseek*flash*"]
+vendor = "deepseek"
+currency = "CNY"
+peak = { cache_hit = 0.04, input = 2.0, output = 8.0 }
+off = { cache_hit = 0.02, input = 1.0, output = 4.0 }
+updated = "2026-12-04"
+source = "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/"
+
+
+# ============================================================
+# 八、WorkBuddy 套餐积分（与厂商积分无关）
+# ------------------------------------------------------------
+# 本文件 [models] 段记的是**各厂商 API 的刊例价**，单位「元 / 百万 token」，
+# 按量付费口径，不涉及任何厂商的积分体系。
+#
+# 而 WorkBuddy 套餐扣的是它自己的「积分」，日志里每条回复带一个 credit 字段。
+# 腾讯云 Token Plan 文档给出的抵扣价：
+#   20 积分 = 1 元  →  1 积分 = 0.05 元
+# 且该抵扣价与各家 API 刊例价恰好一致（例：Hy4 flash 扣 10 积分/百万输入
+# = 0.5 元，官网 API 价也是 0.5 元）。所以面板按 API 价算出的「元」，
+# 正好等于套餐里扣掉的积分折成的钱。
+#
+# **别把这个 0.05 套到厂商自己的积分上。** 智谱、Kimi、MiniMax 等各自有
+# 积分或订阅体系（CodingPlan 包月、厂商侧充值赠送、优先服务加价等），
+# 汇率、有效期、适用范围都不一样，互相换算没有依据，也不在本表覆盖范围内。
+#
+# 限时优惠期实际扣得更少（如 GLM-5.3 半价），按刊例价会略高估。
+# ============================================================
+
+[plan]
+# 仅指 WorkBuddy 套餐积分：1 积分 = 0.05 元（20 积分 = 1 元）
+# 不是各厂商通用汇率，勿用于换算厂商侧积分。
+credit_price_cny = 0.05
+updated = "2026-12-04"
+source = "https://cloud.tencent.com/document/product/1823/133811"
+note = "WorkBuddy 套餐积分抵扣价，恰好与厂商 API 刊例价一致；各厂商自己的积分/订阅（CodingPlan 等）不适用此汇率，本工具也不统计"
+
+
+# ============================================================
+# 九、Token Plan 可调用、但前面没单列的模型
+# 价格从腾讯云 Token Plan 的积分抵扣表反推（积分 ÷ 20 = 元）。
+# 反推出来的是**该模型的 API 刊例价**，不是厂商积分，与第八节同理。
+# 匹配写精确名，避免抢走上面更贵的同族型号。
+# ============================================================
+
+[models."kimi-k3"]
+match = ["kimi-k3"]
+vendor = "moonshot"
+currency = "CNY"
+input = 20.0
+cache_hit = 2.0
+output = 100.0
+updated = "2026-12-04"
+source = "https://platform.kimi.com/docs/pricing/chat"
+
+[models."kimi-k2.7-code"]
+match = ["kimi-k2.7-code"]
+vendor = "moonshot"
+currency = "CNY"
+input = 6.5
+cache_hit = 1.30
+output = 27.0
+updated = "2026-12-04"
+source = "https://platform.kimi.com/docs/pricing/chat"
+
+[models."minimax-m3"]
+match = ["minimax-m3"]
+vendor = "minimax"
+currency = "CNY"
+input = 4.2
+cache_hit = 0.84
+output = 16.8
+updated = "2026-12-04"
+source = "https://platform.minimax.cn/docs/pricing/overview"
+
+[models."mimo-v2.6-flash"]
+match = ["mimo-v2.6-flash"]
+vendor = "xiaomi"
+currency = "CNY"
+input = 1.0
+cache_hit = 0.02
+output = 2.0
+updated = "2026-12-04"
+source = "https://mimo.mi.com/docs/zh-CN/price/pay-as-you-go"
+
+[models."mimo-v2.6-pro-ultraspeed"]
+match = ["mimo-v2.6-pro-ultraspeed"]
+vendor = "xiaomi"
+currency = "CNY"
+input = 30.0
+cache_hit = 0.25
+output = 60.0
+updated = "2026-12-04"
+source = "https://mimo.mi.com/docs/zh-CN/price/pay-as-you-go"
+
+[models."mimo-v2.6-pro-std"]
+match = ["mimo-v2.6-pro"]
+vendor = "xiaomi"
+currency = "CNY"
+input = 3.0
+cache_hit = 0.025
+output = 6.0
+updated = "2026-12-04"
+source = "https://mimo.mi.com/docs/zh-CN/price/pay-as-you-go"
+
+[models."minimax-m3-pay"]
+# 官方价目页只有 MiniMax-M3，没有 m3-pay 这个写法。
+# 按「前缀同族 → M3 标准档」推定；若实际走的是优先服务，应为标准价 1.5 倍。
+match = ["minimax-m3-pay"]
+vendor = "minimax"
+currency = "CNY"
+input = 4.2
+cache_hit = 0.84
+output = 16.8
+updated = "2026-12-04"
+source = "https://platform.minimax.cn/docs/pricing/overview"
+
+[models."hy3"]
+match = ["hy3"]
+vendor = "tencent"
+currency = "CNY"
+input = 1.0
+cache_hit = 0.25
+output = 4.0
+updated = "2026-12-04"
+source = "https://cloud.tencent.com.cn/document/product/213/130055"
+
+
+# ============================================================
+# 十、怎么加自己的模型（小众厂商、第三方中转、自建服务）
+# ------------------------------------------------------------
+# 第三方中转的模型名往往带前缀（如 "openai/gpt-4o"、"azure/gpt-4o"），
+# 把它连同前缀一起写进 match 就行，例如 ["*gpt-4o*"]。
+# 中转价通常高于官方，按你实际被收的钱填，估出来才有意义。
+#
+# 模板：
+# [models."随便起个名"]
+# match = ["模型名或*通配*", "另一个别名*"]
+# vendor = "厂商代号"
+# currency = "CNY"        # 美元填 USD
+# input = 0               # 未命中缓存的输入单价
+# cache_hit = 0           # 命中缓存；厂商不支持缓存就写和 input 一样
+# output = 0
+# updated = "2026-12-04"  # 你核对的日期
+# source = "https://厂商定价页"
+#
+# 下面两条是国际渠道的写法示例，数字仅示范格式，用前请按官网核实。
+# ============================================================
+
+# [models."openai-gpt-4o"]
+# match = ["gpt-4o", "gpt-4o-*", "*gpt-4o*"]
+# vendor = "openai"
+# currency = "USD"
+# input = 2.5
+# cache_hit = 1.25
+# output = 10.0
+# updated = "2026-12-04"
+# source = "https://openai.com/api/pricing/"
+
+# [models."anthropic-sonnet"]
+# match = ["claude-sonnet-*", "*claude-sonnet*"]
+# vendor = "anthropic"
+# currency = "USD"
+# input = 3.0
+# cache_hit = 0.30
+# output = 15.0
+# updated = "2026-12-04"
+# source = "https://www.anthropic.com/pricing"
+
+
+# ============================================================
+# 附：WorkBuddy 内置模型与收录情况（2026-12-04 实测）
+# ------------------------------------------------------------
+# 已收录：上面这些，改名/调价后只需改对应条目。
+#
+# 仍未定价的 3 个：
+#   kimi-k3-2          官方价目只有 kimi-k3 与 kimi-k3.1-pro，查无此型号
+#   kimi-k2.8-preview  官方价目只有 k2.7-code 与 k2.6，查无此型号
+#   space-bunny        匿名模型，无公开价目
+# 这三个按 0 计会失实、按同族套用又没依据，所以留白（只统计 token）。
+# 你若知道实际单价，照上面格式补一条即可。
+# ============================================================

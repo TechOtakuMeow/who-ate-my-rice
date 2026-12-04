@@ -5,15 +5,193 @@
     python build_dashboard.py
 """
 import datetime
+import fnmatch
 import glob
 import json
 import os
 import re
+import sqlite3
 import sys
+import tomllib
 from collections import defaultdict
 
-ROOT = os.environ.get("WBTD_ROOT") or os.path.expanduser("~/.workbuddy/projects")
+ROOT = os.path.normpath(os.environ.get("WBTD_ROOT") or os.path.expanduser("~/.workbuddy/projects"))
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "token_dashboard.html")
+
+# 价格表：默认读同目录 pricing.toml，可用环境变量指向别处。
+PRICING_PATH = os.environ.get("WBTD_PRICING") or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "pricing.toml")
+
+# 归档目录：脚本上级的 archive/<批次>/<会话>.jsonl。
+# 会话被移出 ~/.workbuddy/projects 后仍应计入统计，否则历史消费会凭空消失。
+ARCHIVE_ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "archive")
+
+
+def scan_roots():
+    """返回扫描根列表。顺序决定去重优先级：越靠前越优先（实时日志优先于归档）。"""
+    roots = [ROOT]
+    extra = os.environ.get("WBTD_EXTRA_ROOTS")
+    if extra:
+        roots += [p.strip() for p in extra.split(os.pathsep) if p.strip()]
+    elif os.path.isdir(ARCHIVE_ROOT):
+        # archive/<批次>/<会话>.jsonl 与 projects/<项目>/<会话>.jsonl 层级一致，
+        # 所以直接把 archive 整个作为根，而不是逐个批次目录。
+        roots.append(ARCHIVE_ROOT)
+    return roots
+
+
+_SID_CACHE = {}
+
+
+def session_id_of(path):
+    """取会话 id：优先读日志内容里的 sessionId，改名后仍能识别；取不到再退回文件名。
+
+    只用文件名做键的话，用户复制一份再改个名字就会被当成两个会话重复计数。
+    """
+    if path in _SID_CACHE:
+        return _SID_CACHE[path]
+    sid = None
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as f:
+            for i, line in enumerate(f):
+                if i >= 6:
+                    break
+                if '"session-meta"' in line:
+                    m = re.search(r'"sessionId"\s*:\s*"([^"]+)"', line)
+                    if m:
+                        sid = m.group(1)
+                        break
+    except Exception:
+        pass
+    sid = sid or os.path.basename(path)[:-6]
+    _SID_CACHE[path] = sid
+    return sid
+
+
+def collect_log_files():
+    """扫每个根下的 */*.jsonl，同一会话只保留一份。
+
+    多份候选时的优先级：实时目录 > 归档目录；文件名与会话 id 一致 > 被改过名；
+    最后比修改时间取新的。返回 (files, archived_paths)。
+    """
+    found = {}
+    for r in scan_roots():
+        is_arch = os.path.abspath(r) == os.path.abspath(ARCHIVE_ROOT)
+        for p in sorted(glob.glob(os.path.join(r, "*", "*.jsonl"))):
+            found.setdefault(session_id_of(p), []).append((p, is_arch))
+
+    files, archived = [], set()
+    for sid, cands in found.items():
+        best = min(cands, key=lambda c: (
+            1 if c[1] else 0,                                    # 归档靠后
+            0 if os.path.basename(c[0]) == sid + ".jsonl" else 1,  # 原名优先
+            -os.path.getmtime(c[0]),                             # 新的优先
+        ))
+        files.append(best[0])
+        if best[1]:
+            archived.add(best[0])
+    return sorted(files), archived
+
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def looks_like_session(path):
+    """粗判一个 .jsonl 是不是 WorkBuddy 会话日志。
+
+    只读前几行，不解析整文件。会话日志首行是 {"type":"session-meta",...}，
+    老版本没有该行时退化为「同时含 providerData 和 usage」。
+    """
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as f:
+            for i, line in enumerate(f):
+                if i >= 6:
+                    break
+                if '"session-meta"' in line:
+                    return True
+                if '"providerData"' in line and '"usage"' in line:
+                    return True
+    except Exception:
+        return False
+    return False
+
+
+def audit_db(scanned_sids):
+    """用 WorkBuddy 自己的 workbuddy.db 做交叉校验，比按文件特征猜可靠得多。
+
+    只读，失败就返回 None——数据库路径、表结构都可能随版本变，不能因此让工具崩掉。
+    校验内容：数据库里「未删除」的会话，日志是否都找到了。
+    """
+    db = os.path.join(os.path.dirname(ROOT), "workbuddy.db")
+    if not os.path.exists(db):
+        return None
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % db.replace("\\", "/"), uri=True)
+        rows = list(con.execute("SELECT id, title, status, deleted_at FROM sessions"))
+        con.close()
+    except Exception:
+        return None
+
+    missing = []
+    for sid, title, status, deleted in rows:
+        # 已软删除的会话，日志被 WorkBuddy 清掉属正常，不算缺失
+        if deleted or sid in scanned_sids:
+            continue
+        missing.append({"id": sid, "title": title or "", "status": status or ""})
+    return {
+        "total": len(rows),
+        "active": sum(1 for r in rows if not r[3]),
+        "missing": missing,
+    }
+
+
+def audit_scan(scanned_sids=None):
+    """数据自检：让工具自己回答「有没有该统计却漏掉的日志」。
+
+    覆盖两类问题，都不依赖用户口头说明：
+      1. 遗漏——磁盘上存在会话日志，但不在扫描形状（<根>/<一层>/<会话>.jsonl）里；
+      2. 重复——同一会话 id 出现在多个扫描根，去重后只算一次，但要提示用户。
+    """
+    roots = scan_roots()
+    root_info, sid_paths = [], {}
+    for r in roots:
+        exists = os.path.isdir(r)
+        hits = sorted(glob.glob(os.path.join(r, "*", "*.jsonl"))) if exists else []
+        root_info.append({
+            "path": r,
+            "exists": exists,
+            "files": len(hits),
+            "archive": os.path.abspath(r) == os.path.abspath(ARCHIVE_ROOT),
+        })
+        for p in hits:
+            sid_paths.setdefault(session_id_of(p), []).append(p)
+
+    duplicates = [{"sid": s, "paths": ps} for s, ps in sorted(sid_paths.items()) if len(ps) > 1]
+    scanned_abs = {os.path.abspath(p) for ps in sid_paths.values() for p in ps}
+
+    # 遗漏检测只在两个「用户可能手动摆放」的范围内进行：
+    #   项目目录（归档放错层级/放错子目录）+ projects 下（直接丢在项目层）
+    # 不扫 ~/.workbuddy/workspace 等内部目录——那里存的是会话快照副本，
+    # 按内容特征会被误判成遗漏。
+    orphans, seen_orphan = [], set()
+    search_dirs = [PROJECT_ROOT, ROOT]
+    for base in search_dirs:
+        if not os.path.isdir(base):
+            continue
+        for p in glob.glob(os.path.join(base, "**", "*.jsonl"), recursive=True):
+            ap = os.path.abspath(p)
+            if ap in scanned_abs or ap in seen_orphan:
+                continue
+            if looks_like_session(p):
+                seen_orphan.add(ap)
+                orphans.append(ap)
+
+    return {
+        "roots": root_info,
+        "duplicates": duplicates,
+        "orphans": sorted(orphans),
+        "db": audit_db(scanned_sids if scanned_sids is not None else set(sid_paths)),
+    }
 
 
 def parse_usage(o):
@@ -97,23 +275,73 @@ def load_sidebar_titles():
     return titles
 
 
-# DeepSeek 官方 API 价（元 / 百万 token）
-# 来源 https://api-docs.deepseek.com/zh-cn/quick_start/pricing/
-# 高峰：北京时间周一至周五 9:00-12:00、14:00-18:00；其余为空闲（单价减半）
-API_PRICES = {
-    "flash": {
-        "peak": {"hit": 0.04, "miss": 2.0, "out": 8.0},
-        "off": {"hit": 0.02, "miss": 1.0, "out": 4.0},
-    },
-    "pro": {
-        "peak": {"hit": 0.30, "miss": 9.0, "out": 27.0},
-        "off": {"hit": 0.15, "miss": 4.5, "out": 13.5},
+# ---------------------------------------------------------------
+# 价格引擎：单价全部来自 pricing.toml，代码里不写死任何厂商价。
+# 匹配不到就返回 None，由调用方标成「未定价」——宁可空着，也不猜。
+# ---------------------------------------------------------------
+
+# pricing.toml 缺失或损坏时的兜底：只保证程序不崩，不保证价格准。
+_FALLBACK_PRICING = {
+    "meta": {"schema": 1, "updated": "", "usd_cny": 7.2, "usd_cny_date": ""},
+    "models": {
+        "deepseek-flash": {
+            "match": ["*deepseek*flash*"], "vendor": "deepseek", "currency": "CNY",
+            "peak": {"cache_hit": 0.04, "input": 2.0, "output": 8.0},
+            "off": {"cache_hit": 0.02, "input": 1.0, "output": 4.0},
+            "updated": "",
+        },
+        "deepseek-pro": {
+            "match": ["*deepseek*pro*"], "vendor": "deepseek", "currency": "CNY",
+            "peak": {"cache_hit": 0.30, "input": 9.0, "output": 27.0},
+            "off": {"cache_hit": 0.15, "input": 4.5, "output": 13.5},
+            "updated": "",
+        },
     },
 }
 
 
-def api_family(model):
-    return "pro" if "pro" in (model or "").lower() else "flash"
+def load_pricing(path=None):
+    """读价格表，返回 (pricing, 来源说明)。失败时退回内置最小集。"""
+    path = path or PRICING_PATH
+    try:
+        with open(path, "rb") as f:
+            data = tomllib.load(f)
+        if not isinstance(data.get("models"), dict) or not data["models"]:
+            raise ValueError("价格表里没有 models 段")
+        return data, os.path.basename(path)
+    except FileNotFoundError:
+        return _FALLBACK_PRICING, "内置默认（未找到 pricing.toml）"
+    except Exception as e:                                  # noqa: BLE001
+        return _FALLBACK_PRICING, "内置默认（价格表读取失败：%s）" % e
+
+
+PRICING, PRICING_SOURCE = load_pricing()
+
+
+def _pricing_meta():
+    m = PRICING.get("meta") or {}
+    return {
+        "source": PRICING_SOURCE,
+        "updated": str(m.get("updated") or ""),
+        "usdCny": float(m.get("usd_cny") or 0) or 7.2,
+        "usdCnyDate": str(m.get("usd_cny_date") or ""),
+    }
+
+
+def resolve_model(model):
+    """按「精确名 → match 通配」查找价格条目，返回 (键名, 条目) 或 (None, None)。"""
+    name = (model or "").strip()
+    if not name:
+        return None, None
+    models = PRICING.get("models") or {}
+    if name in models:
+        return name, models[name]
+    low = name.lower()
+    for key, entry in models.items():                        # 顺序即优先级
+        for pat in entry.get("match") or []:
+            if fnmatch.fnmatch(low, pat.lower()):
+                return key, entry
+    return None, None
 
 
 def is_peak(dt):
@@ -122,11 +350,25 @@ def is_peak(dt):
     return (9 <= dt.hour < 12) or (14 <= dt.hour < 18)
 
 
+def _tier(entry, dt):
+    """取当前时段单价：写了 peak/off 才分时，否则用单一价。"""
+    if "peak" in entry and "off" in entry:
+        return entry["peak"] if is_peak(dt) else entry["off"]
+    return entry
+
+
 def api_cost(hit, miss, out, model, dt):
-    """实际花费，以及假设全部未命中时的花费（用来算缓存省了多少）。"""
-    p = API_PRICES[api_family(model)]["peak" if is_peak(dt) else "off"]
-    cost = hit / 1e6 * p["hit"] + miss / 1e6 * p["miss"] + out / 1e6 * p["out"]
-    full = (hit + miss) / 1e6 * p["miss"] + out / 1e6 * p["out"]
+    """返回 (实际估算, 全部未命中的估算)，单位为人民币；模型未定价时返回 (None, None)。"""
+    _key, entry = resolve_model(model)
+    if not entry:
+        return None, None
+    p = _tier(entry, dt)
+    rate = _pricing_meta()["usdCny"] if str(entry.get("currency", "CNY")).upper() == "USD" else 1.0
+    cost = (hit / 1e6 * float(p.get("cache_hit", 0))
+            + miss / 1e6 * float(p.get("input", 0))
+            + out / 1e6 * float(p.get("output", 0))) * rate
+    full = ((hit + miss) / 1e6 * float(p.get("input", 0))
+            + out / 1e6 * float(p.get("output", 0))) * rate
     return cost, full
 
 
@@ -143,7 +385,7 @@ def iter_records(path):
 
 
 def main():
-    files = glob.glob(os.path.join(ROOT, "*", "*.jsonl"))
+    files, archived_paths = collect_log_files()
     if not files:
         print("没找到会话日志: " + ROOT)
         return 1
@@ -155,10 +397,15 @@ def main():
     model_kind = {}
     totals = defaultdict(int)
     sidebar_titles = load_sidebar_titles()
+    # 未定价统计：这些调用算了 token，但金额算不出来
+    unpriced = {"calls": 0, "tokens": 0, "models": set()}
+    priced_models = set()
 
     for path in files:
         project = clean_project(os.path.basename(os.path.dirname(path)))
-        sid = os.path.basename(path)[:-6]
+        if path in archived_paths:
+            project = "归档 · " + project
+        sid = session_id_of(path)
         rounds = []
         agg = defaultdict(int)
         ai_title = None
@@ -177,6 +424,13 @@ def main():
                       else datetime.datetime.fromtimestamp(os.path.getmtime(path)))
             d = dt_obj.strftime("%Y-%m-%d")
             cost, cost_full = api_cost(hit, miss, out, model, dt_obj)
+            if cost is None:                       # 价格表里没有这个模型：只记 token，不计钱
+                unpriced["calls"] += 1
+                unpriced["tokens"] += hit + miss + out
+                unpriced["models"].add(model)
+                cost = cost_full = 0.0
+            else:
+                priced_models.add(model)
             rounds.append([int(ts), hit, miss, out, round(credit, 4), round(cost, 4), d, model])
             agg["hit"] += hit
             agg["miss"] += miss
@@ -271,6 +525,9 @@ def main():
     data = {
         "generatedAt": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
         "todayCost": round(today_cost, 2),
+        "archivedSessions": sum(1 for s in sessions if s["project"].startswith("归档 ·")),
+        "archiveRoot": ARCHIVE_ROOT if archived_paths else "",
+        "audit": audit_scan({session_id_of(p) for p in files}),
         "totals": {
             "calls": totals["calls"],
             "prompt": totals["prompt"],
@@ -284,6 +541,15 @@ def main():
             "costCredit": round(totals["cost_credit"], 2),
             "promptCredit": totals["prompt_credit"],
             "sessions": len(sessions),
+        },
+        "pricing": {
+            "source": _pricing_meta()["source"],
+            "updated": _pricing_meta()["updated"],
+            "usdCny": _pricing_meta()["usdCny"],
+            "usdCnyDate": _pricing_meta()["usdCnyDate"],
+            "unpricedCalls": unpriced["calls"],
+            "unpricedTokens": unpriced["tokens"],
+            "unpricedModels": sorted(unpriced["models"]),
         },
         "byDay": [
             {
@@ -317,7 +583,20 @@ def main():
     }
 
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    html = TEMPLATE.replace("__DATA__", payload).replace("__STAMP__", data["generatedAt"])
+    pf = data["pricing"]
+    bits = []
+    if pf["updated"]:
+        bits.append("价格表 " + pf["updated"])
+    else:
+        bits.append("价格表未标注日期")
+    if pf["usdCnyDate"]:
+        bits.append("汇率 %.2f（%s）" % (pf["usdCny"], pf["usdCnyDate"]))
+    if pf["unpricedCalls"]:
+        bits.append("⚠ %d 次调用未定价" % pf["unpricedCalls"])
+    pricing_note = " · ".join(bits)
+    html = (TEMPLATE.replace("__DATA__", payload)
+                    .replace("__STAMP__", data["generatedAt"])
+                    .replace("__PRICING__", pricing_note))
 
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(html)
@@ -327,6 +606,32 @@ def main():
     print("会话 %d 个 / 调用 %d 次 / prompt %s / 命中率 %.2f%% / 积分 %.2f / API 约 %.2f 元" % (
         len(sessions), totals["calls"], f"{totals['prompt']:,}", rate,
         totals["credit"], totals["cost"]))
+
+    # 自检结果也打到终端，方便不开浏览器时发现漏读
+    au = data["audit"]
+    for r in au["roots"]:
+        print("  扫描根 %-8s %s  (%d 个文件)" % (
+            "✓" if r["exists"] else "✗", r["path"], r["files"]))
+    if au["orphans"]:
+        print("  ⚠ 发现 %d 个会话日志未被统计：" % len(au["orphans"]))
+        for p in au["orphans"]:
+            print("      " + p)
+        print("    移到 archive/<批次名>/<原文件名>.jsonl 即可纳入")
+    if au["duplicates"]:
+        print("  ⚠ %d 个会话存在多份副本（已去重，取实时目录那份）：" % len(au["duplicates"]))
+        for d in au["duplicates"]:
+            print("      %s  %d 份" % (d["sid"][:8], len(d["paths"])))
+    db = au.get("db")
+    if db is None:
+        print("  数据库校验 —  未找到 workbuddy.db，已跳过")
+    elif db["missing"]:
+        print("  ⚠ 数据库里有 %d 个未删除的会话找不到日志：" % len(db["missing"]))
+        for m in db["missing"]:
+            print("      %s  %s  (%s)" % (m["id"][:8], m["title"] or "(无标题)", m["status"]))
+    else:
+        print("  数据库校验 ✓  %d 个会话 / 未删除 %d 个，日志齐全" % (db["total"], db["active"]))
+    if not au["orphans"] and not au["duplicates"] and not (db and db["missing"]):
+        print("  自检 ✓ 无遗漏、无重复")
     return 0
 
 
@@ -366,6 +671,16 @@ TEMPLATE = r"""<!DOCTYPE html>
   .seg button:hover{color:#2b3440}
   .seg button.on{background:#fff;color:#1f2a33;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
   .rangehint{font-size:12px;color:#9aa2ad}
+  /* 自定义日期区间 */
+  .daterange{display:inline-flex;align-items:center;gap:6px}
+  .daterange[hidden]{display:none}
+  .daterange input{
+    border:1px solid var(--line);background:var(--card);color:var(--text);
+    border-radius:7px;padding:4px 8px;font-size:12.5px;font-family:inherit;
+    font-variant-numeric:tabular-nums;
+  }
+  .daterange input:focus{outline:none;border-color:var(--accent)}
+  .daterange .tilde{color:var(--sub);font-size:12px;user-select:none}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:12px;margin-bottom:26px}
   .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
   .kpi .lab{color:var(--sub);font-size:12.5px;margin-bottom:6px}
@@ -394,6 +709,18 @@ TEMPLATE = r"""<!DOCTYPE html>
   /* 固定布局：表头与单元格同宽，右边界严格对齐 */
   table.fixed{table-layout:fixed}
   table.fixed th,table.fixed td{overflow:hidden;text-overflow:ellipsis}
+  /* 会话表分页 */
+  .pager{display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+    margin:0 0 10px;font-size:12.5px;color:var(--sub)}
+  .pager.bottom{margin:14px 0 0;padding-top:12px;border-top:1px solid #f0f2f5}
+  .pager select{border:1px solid var(--line);background:var(--card);color:var(--text);
+    border-radius:6px;padding:3px 6px;font-size:12.5px;font-family:inherit}
+  .pager button{border:1px solid var(--line);background:var(--card);color:var(--text);
+    border-radius:6px;padding:4px 10px;font-size:12.5px;font-family:inherit;cursor:pointer}
+  .pager button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+  .pager button:disabled{opacity:.38;cursor:default}
+  .pager b{color:var(--text);font-weight:600}
+  .pg-nav{display:inline-flex;align-items:center;gap:8px}
   .cell{display:block;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* 会话标题两行：标题 + 项目·id */
   .t1{font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -433,6 +760,20 @@ TEMPLATE = r"""<!DOCTYPE html>
   .foot{color:var(--sub);font-size:12.5px;line-height:1.75}
   .foot code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:12px}
   .empty{color:var(--sub);padding:12px 0}
+  /* 数据自检 */
+  .audit{width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:6px}
+  .audit th{text-align:left;color:var(--sub);font-weight:500;padding:6px 8px;border-bottom:1px solid var(--line)}
+  .audit td{padding:7px 8px;border-bottom:1px solid #f0f2f5;vertical-align:top}
+  .audit code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:11.5px;word-break:break-all}
+  .ok{color:var(--hit)}
+  .bad{color:#c0504d}
+  .audit-alert{font-size:12.5px;font-weight:600;color:#c0504d;margin:12px 0 6px}
+  .audit-list{margin:0 0 8px;padding-left:20px;font-size:12px;color:var(--text)}
+  .audit-list li{margin-bottom:6px;line-height:1.6}
+  .audit-list code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:11.5px;word-break:break-all}
+  .audit-sub{color:var(--sub);font-size:11.5px}
+  .audit-tip{font-size:12px;color:var(--sub);line-height:1.7;margin-top:4px}
+  .audit-db{font-size:12.5px;color:var(--sub);margin:12px 0 4px;padding-top:10px;border-top:1px solid #f0f2f5}
   @media (max-width:900px){
     th,td{padding:7px 6px}
   }
@@ -446,8 +787,8 @@ TEMPLATE = r"""<!DOCTYPE html>
 <div class="wrap">
   <header>
     <h1>Token 用量、缓存命中率与积分</h1>
-    <div class="stamp">数据快照 __STAMP__ · 本地会话日志统计<br>
-      <span style="font-size:11.5px;opacity:.75">双击同目录的 launch.bat 可更新快照</span></div>
+    <div class="stamp">数据快照 __STAMP__ · 本地会话日志统计<span id="arcHint"></span><br>
+      <span style="font-size:11.5px;opacity:.75">双击同目录的 launch.bat 可更新快照 · __PRICING__</span></div>
   </header>
 
   <div class="toolbar">
@@ -457,7 +798,13 @@ TEMPLATE = r"""<!DOCTYPE html>
       <button data-r="month" class="on">本月</button>
       <button data-r="last">上月</button>
       <button data-r="all">全部</button>
+      <button data-r="custom">自定义</button>
     </div>
+    <span class="daterange" id="dateRange" hidden>
+      <input type="date" id="dateFrom" aria-label="起始日期">
+      <span class="tilde">~</span>
+      <input type="date" id="dateTo" aria-label="结束日期">
+    </span>
     <span class="rangehint" id="rangeHint"></span>
   </div>
   <div class="kpis" id="kpis"></div>
@@ -485,7 +832,7 @@ TEMPLATE = r"""<!DOCTYPE html>
 
   <section>
     <h2>每日直连消费</h2>
-    <p class="hint">柱为当天从 DeepSeek 开放平台实际扣掉的费用（仅「直连」计费的模型），折线为「每百万 input 花多少钱」。走积分抵扣的调用不产生这笔费用。</p>
+    <p class="hint">柱为当天走「直连」计费的模型按 API 刊例价估算的费用，折线为「每百万 input 花多少钱」。走积分抵扣的调用不产生这笔费用。订阅套餐或赠送额度下，这是等价价值，不是账单。</p>
     <div class="legend">
       <span><i style="background:#c0504d"></i>直连实付</span>
       <span><i style="background:#e39b96"></i>每百万 input 花费</span>
@@ -505,17 +852,26 @@ TEMPLATE = r"""<!DOCTYPE html>
     <div id="sessTable"></div>
   </section>
 
+  <section id="auditSection">
+    <h2>数据自检</h2>
+    <p class="hint">确认统计范围覆盖了所有能找到的会话日志。数字比预期少时，先看这里。</p>
+    <div id="auditBox"></div>
+  </section>
+
   <section>
     <h2>怎么读这些数</h2>
     <div class="foot">
       <p><b>命中率</b> = 命中缓存的 input token ÷ input token 总量。命中部分通常按更低单价计费，也可能更快，所以这个数越高越省。</p>
       <p><b>首轮天然偏低</b>：新开会话时上下文要首次写入缓存，这一轮几乎全算未命中。第 2 轮起复用前文，命中率会跳到 90% 以上。所以不要用单轮数据判断优劣。</p>
       <p><b>拉低命中率的常见原因</b>：频繁新开会话；在会话里改动系统提示或大段文件内容导致前缀失效；两次提问间隔太久，缓存已过期；每轮都塞入大量新文件。 </p>
-      <p><b>积分性价比线</b>：把当前区间内「积分折算」的总金额除以「积分消耗」的总积分，得到 1 千积分等价多少钱。买积分的单价低于这个数，就比直接调 API 划算；高于它则相反。因为积分与 API 价严格等比（缓存命中、高峰时段都一样跟随），这个数在不同区间之间基本稳定，可以直接拿来比价。</p>
-      <p><b>两种计费方式</b>：<span class="tag tg-c">积分</span> 走 WorkBuddy 套餐，扣的是积分，<b>不产生现金支出</b>；<span class="tag tg-d">直连</span> 走 DeepSeek 开放平台按 token 实付，<b>不扣积分</b>（日志里 credit 为 0）；<span class="tag tg-f">免费</span> 是平台免费额度。页面上凡是标「元」的（「直连花费」「API 消费」「每日直连消费」）<b>都只统计直连模型，是真实花掉的钱</b>；积分部分折算的金额只用于横向比性价比，不是账单。</p>
+      <p><b>积分性价比线</b>：把当前区间内「积分折算」的总金额除以「积分消耗」的总积分，得到 1 千积分等价多少钱。买积分的单价低于这个数，就比直接调 API 划算；高于它则相反。腾讯云 Token Plan 文档确认 WorkBuddy 积分的抵扣价与各家 API 刊例价一致，所以这个数在不同区间之间基本稳定，可以直接拿来比价。</p>
+      <p><b>两层计费，别混</b>：<br>
+      ① <b>WorkBuddy 怎么扣你</b>：<span class="tag tg-c">积分</span> 走 WorkBuddy 套餐，扣 <b>WorkBuddy 积分</b>，不产生现金支出；<span class="tag tg-d">直连</span> 用你自己的 API Key 按 token 实付，<b>不扣 WorkBuddy 积分</b>（日志里 credit 为 0）；<span class="tag tg-f">免费</span> 是平台免费额度。<br>
+      ② <b>厂商怎么收钱</b>：按量付费（元/百万 token，记在 <code>pricing.toml</code>，能算金额）；厂商订阅（包月，如 CodingPlan，折算不出单价）；厂商积分（各家自己的体系，汇率各不相同）。后两类本工具<b>不统计</b>。<br>
+      <b>「积分」在本页面只指 WorkBuddy 积分</b>，别把 <code>credit_price_cny = 0.05</code> 当成厂商积分的汇率。页面上标「元」的只统计直连模型，按 API 刊例价估算——走按量付费时是实付，走厂商订阅或赠送额度时只是<b>等价价值，不是账单</b>。</p>
       <p><b>积分怎么来的</b>：本地日志里每条模型回复都带一个 <code>credit</code> 字段，这里把它逐条累加，所以能拆到天、到会话、到模型。因计费规则可能调整，<b>官方数字以 WorkBuddy 官网为准</b>：应用内点左下角头像 → 设置 → 套餐与积分；或到官网右上角头像 → 个人中心 → 套餐与用量 → 积分消耗明细。</p>
       <p><b>积分和命中率的关系</b>：命中缓存的 token 单价低，未命中的按全价。所以「每百万 token 积分」这条线往上走，通常意味着那段时间新开会话多、或每轮灌入了大量新内容。</p>
-      <p style="margin-top:10px">数据来自 <code>~/.workbuddy/projects/&lt;项目&gt;/&lt;会话&gt;.jsonl</code> 中每条回复的 usage 字段。要更新快照，重跑 <code>build_dashboard.py</code>（或双击 <code>launch.bat</code>）。</p>
+      <p style="margin-top:10px">数据来自 <code>~/.workbuddy/projects/&lt;项目&gt;/&lt;会话&gt;.jsonl</code> 中每条回复的 usage 字段；已归档的会话会从 <code>archive/</code> 目录一并读取（同一会话只计一次，不重复累加）。要更新快照，重跑 <code>build_dashboard.py</code>（或双击 <code>launch.bat</code>）。</p>
     </div>
   </section>
 </div>
@@ -589,8 +945,14 @@ function drawTrend(){
   const maxTok = Math.max(...days.map(d => d.hit + d.miss), 1);
   const yL = v => pad.t + ph - (v / maxTok) * ph;
   const yR = p => pad.t + ph - (p / 100) * ph;
-  const step = pw / days.length;
-  const bw = Math.min(step * 0.5, 64);
+  const nDays = days.length;
+  const step = pw / nDays;
+  // 跨度大时降噪：日期标签抽稀、隐藏柱顶数值和折线圆点、柱子相接成色带
+  const tickEvery = Math.max(1, Math.ceil(nDays / 10));
+  const showVal = nDays <= 40;
+  const showDot = nDays <= 90;
+  const bw = Math.min(step * (nDays > 180 ? 1 : 0.5), 64);
+  const rx = bw < 3 ? 0 : 2;
 
   let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:visible">`;
 
@@ -610,21 +972,23 @@ function drawTrend(){
   days.forEach((d, i) => {
     const cx = pad.l + step * i + step / 2;
     const x = cx - bw / 2;
-    s += `<text x="${cx}" y="${H-pad.b+20}" text-anchor="middle" font-size="11.5" fill="#6b7280">${d.d.slice(5)}</text>`;
+    if (i % tickEvery === 0) {
+      s += `<text x="${cx}" y="${H-pad.b+20}" text-anchor="middle" font-size="11.5" fill="#6b7280">${d.d.slice(5)}</text>`;
+    }
     if (!d.prompt) return;                       // 空白天不画柱也不连线
     const hh = (d.hit / maxTok) * ph;
     const mh = (d.miss / maxTok) * ph;
     const yTop = pad.t + ph - hh - mh;
-    s += `<rect x="${x}" y="${yTop}" width="${bw}" height="${mh}" fill="#e07a5f" rx="2"><title>${d.d} 未命中 ${d.miss.toLocaleString()}</title></rect>`;
-    s += `<rect x="${x}" y="${pad.t+ph-hh}" width="${bw}" height="${hh}" fill="#2b8a6f" rx="2"><title>${d.d} 命中 ${d.hit.toLocaleString()}</title></rect>`;
+    s += `<rect x="${x}" y="${yTop}" width="${bw}" height="${mh}" fill="#e07a5f" rx="${rx}"><title>${d.d} 未命中 ${d.miss.toLocaleString()}</title></rect>`;
+    s += `<rect x="${x}" y="${pad.t+ph-hh}" width="${bw}" height="${hh}" fill="#2b8a6f" rx="${rx}"><title>${d.d} 命中 ${d.hit.toLocaleString()}</title></rect>`;
     pts.push([cx, yR(100 * d.hit / d.prompt), 100 * d.hit / d.prompt, d.d]);
   });
 
   // 命中率折线
   s += `<path d="${pts.map((p,i)=>(i?'L':'M')+p[0]+' '+p[1]).join(' ')}" fill="none" stroke="#2f6fb3" stroke-width="2" stroke-linejoin="round"/>`;
   pts.forEach(p => {
-    s += `<circle cx="${p[0]}" cy="${p[1]}" r="3.6" fill="#fff" stroke="#2f6fb3" stroke-width="2"><title>${p[3]} 命中率 ${p[2].toFixed(1)}%</title></circle>`;
-    s += `<text x="${p[0]}" y="${p[1]-11}" text-anchor="middle" font-size="11" fill="#2f6fb3" font-weight="600">${p[2].toFixed(1)}%</text>`;
+    if (showDot) s += `<circle cx="${p[0]}" cy="${p[1]}" r="3.6" fill="#fff" stroke="#2f6fb3" stroke-width="2"><title>${p[3]} 命中率 ${p[2].toFixed(1)}%</title></circle>`;
+    if (showVal) s += `<text x="${p[0]}" y="${p[1]-11}" text-anchor="middle" font-size="11" fill="#2f6fb3" font-weight="600">${p[2].toFixed(1)}%</text>`;
   });
 
   s += '</svg>';
@@ -647,8 +1011,13 @@ function drawCredit(){
   const maxP = Math.max(...perMs, 0.1);
   const yL = v => pad.t + ph - (v / maxC) * ph;
   const yR = v => pad.t + ph - (v / maxP) * ph;
-  const step = pw / days.length;
-  const bw = Math.min(step * 0.5, 58);
+  const nDays = days.length;
+  const step = pw / nDays;
+  const tickEvery = Math.max(1, Math.ceil(nDays / 10));
+  const showVal = nDays <= 40;
+  const showDot = nDays <= 90;
+  const bw = Math.min(step * (nDays > 180 ? 1 : 0.5), 58);
+  const rx = bw < 3 ? 0 : 2;
 
   let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:visible">`;
   for (let i = 0; i <= 4; i++) {
@@ -661,11 +1030,13 @@ function drawCredit(){
   const pts = [];
   days.forEach((d, i) => {
     const cx = pad.l + step * i + step / 2;
-    s += `<text x="${cx}" y="${H-pad.b+20}" text-anchor="middle" font-size="11.5" fill="#6b7280">${d.d.slice(5)}</text>`;
+    if (i % tickEvery === 0) {
+      s += `<text x="${cx}" y="${H-pad.b+20}" text-anchor="middle" font-size="11.5" fill="#6b7280">${d.d.slice(5)}</text>`;
+    }
     if (!d.credit) return;
     const h = (d.credit / maxC) * ph;
-    s += `<rect x="${cx-bw/2}" y="${pad.t+ph-h}" width="${bw}" height="${h}" fill="#2f6fb3" rx="2" opacity="0.85"><title>${d.d} 消耗 ${d.credit.toFixed(2)} 积分</title></rect>`;
-    s += `<text x="${cx}" y="${pad.t+ph-h-6}" text-anchor="middle" font-size="10.5" fill="#2f6fb3" font-weight="600">${d.credit.toFixed(0)}</text>`;
+    s += `<rect x="${cx-bw/2}" y="${pad.t+ph-h}" width="${bw}" height="${h}" fill="#2f6fb3" rx="${rx}" opacity="0.85"><title>${d.d} 消耗 ${d.credit.toFixed(2)} 积分</title></rect>`;
+    if (showVal) s += `<text x="${cx}" y="${pad.t+ph-h-6}" text-anchor="middle" font-size="10.5" fill="#2f6fb3" font-weight="600">${d.credit.toFixed(0)}</text>`;
     const perM = d.prompt ? d.credit / (d.prompt / 1e6) : 0;
     pts.push([cx, yR(perM), perM, d.d]);
   });
@@ -673,7 +1044,7 @@ function drawCredit(){
   if (pts.length > 1) {
     s += `<path d="${pts.map((p,i)=>(i?'L':'M')+p[0]+' '+p[1]).join(' ')}" fill="none" stroke="#7fa7cf" stroke-width="2" stroke-linejoin="round" stroke-dasharray="5 4"/>`;
   }
-  pts.forEach(p => {
+  if (showDot) pts.forEach(p => {
     s += `<circle cx="${p[0]}" cy="${p[1]}" r="3.4" fill="#fff" stroke="#7fa7cf" stroke-width="2"><title>${p[3]} 每百万 token ${p[2].toFixed(2)} 积分</title></circle>`;
   });
   s += '</svg>';
@@ -696,8 +1067,13 @@ function drawApiCost(){
   const maxP = Math.max(...perMs, 0.01);
   const yL = v => pad.t + ph - (v / maxC) * ph;
   const yR = v => pad.t + ph - (v / maxP) * ph;
-  const step = pw / days.length;
-  const bw = Math.min(step * 0.5, 58);
+  const nDays = days.length;
+  const step = pw / nDays;
+  const tickEvery = Math.max(1, Math.ceil(nDays / 10));
+  const showVal = nDays <= 40;
+  const showDot = nDays <= 90;
+  const bw = Math.min(step * (nDays > 180 ? 1 : 0.5), 58);
+  const rx = bw < 3 ? 0 : 2;
 
   let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:visible">`;
   for (let i = 0; i <= 4; i++) {
@@ -710,11 +1086,13 @@ function drawApiCost(){
   const pts = [];
   days.forEach((d, i) => {
     const cx = pad.l + step * i + step / 2;
-    s += `<text x="${cx}" y="${H-pad.b+20}" text-anchor="middle" font-size="11.5" fill="#6b7280">${d.d.slice(5)}</text>`;
+    if (i % tickEvery === 0) {
+      s += `<text x="${cx}" y="${H-pad.b+20}" text-anchor="middle" font-size="11.5" fill="#6b7280">${d.d.slice(5)}</text>`;
+    }
     if (!d.costDirect) return;
     const h = (d.costDirect / maxC) * ph;
-    s += `<rect x="${cx-bw/2}" y="${pad.t+ph-h}" width="${bw}" height="${h}" fill="#c0504d" rx="2" opacity="0.85"><title>${d.d} 实付 ${d.costDirect.toFixed(2)} 元</title></rect>`;
-    s += `<text x="${cx}" y="${pad.t+ph-h-6}" text-anchor="middle" font-size="10.5" fill="#c0504d" font-weight="600">${d.costDirect.toFixed(1)}</text>`;
+    s += `<rect x="${cx-bw/2}" y="${pad.t+ph-h}" width="${bw}" height="${h}" fill="#c0504d" rx="${rx}" opacity="0.85"><title>${d.d} 实付 ${d.costDirect.toFixed(2)} 元</title></rect>`;
+    if (showVal) s += `<text x="${cx}" y="${pad.t+ph-h-6}" text-anchor="middle" font-size="10.5" fill="#c0504d" font-weight="600">${d.costDirect.toFixed(1)}</text>`;
     const perM = d.prompt ? d.costDirect / (d.prompt / 1e6) : 0;
     pts.push([cx, yR(perM), perM, d.d]);
   });
@@ -722,7 +1100,7 @@ function drawApiCost(){
   if (pts.length > 1) {
     s += `<path d="${pts.map((p,i)=>(i?'L':'M')+p[0]+' '+p[1]).join(' ')}" fill="none" stroke="#e39b96" stroke-width="2" stroke-linejoin="round" stroke-dasharray="5 4"/>`;
   }
-  pts.forEach(p => {
+  if (showDot) pts.forEach(p => {
     s += `<circle cx="${p[0]}" cy="${p[1]}" r="3.4" fill="#fff" stroke="#e39b96" stroke-width="2"><title>${p[3]} 每百万 input ${p[2].toFixed(3)} 元</title></circle>`;
   });
   s += '</svg>';
@@ -782,6 +1160,10 @@ const SORTS = {
   cost: (a,b) => a.cost - b.cost
 };
 let sortKey = 'end', sortDir = -1, openId = null;   // 默认按最后对话倒序，最新在最上面
+// 会话表分页：条数不多就全显示，多了才分页。PAGE_SIZE=0 表示不分页
+const PAGE_THRESHOLD = 50;
+let PAGE_SIZE = 50;
+let PAGE = 1;
 
 function roundChart(sess){
   const rs = sess.rounds;
@@ -824,7 +1206,37 @@ function renderTable(){
   const arrow = k => k === sortKey ? (sortDir > 0 ? ' class="asc"' : ' class="desc"') : '';
   const maxCredit = Math.max(...V.sessions.map(x => x.credit), 1);
   const maxCost = Math.max(...V.sessions.map(x => x.cost), 0.01);
-  let html = `<table class="fixed"><colgroup>
+
+  // 条数少就全显示；多了才分页
+  const total = arr.length;
+  const paged = total > PAGE_THRESHOLD;
+  const size = (!paged || PAGE_SIZE === 0) ? Math.max(total, 1) : PAGE_SIZE;
+  const pages = Math.max(1, Math.ceil(total / size));
+  PAGE = Math.min(Math.max(1, PAGE), pages);
+  const start = (PAGE - 1) * size;
+  const view = arr.slice(start, start + size);
+
+  // 分页条在表格上下各一份，滚到底部也能翻页
+  const pagerBar = bottom => {
+    if (!paged) {
+      // 不需要翻页：只在表格上方说明一次，底部不重复
+      return bottom ? '' : `<div class="pager"><span>共 ${total} 个会话，已全部显示</span></div>`;
+    }
+    const opts = [20, 50, 100].map(n =>
+      `<option value="${n}"${PAGE_SIZE === n ? ' selected' : ''}>${n}</option>`).join('')
+      + `<option value="0"${PAGE_SIZE === 0 ? ' selected' : ''}>全部</option>`;
+    return `<div class="pager${bottom ? ' bottom' : ''}">
+      <span>共 ${total} 个会话，显示 ${start + 1}–${Math.min(start + size, total)}</span>
+      <span>每页 <select class="pageSize">${opts}</select> 条</span>
+      <span class="pg-nav">
+        <button class="pgPrev"${PAGE <= 1 ? ' disabled' : ''}>上一页</button>
+        <span>第 <b>${PAGE}</b> / ${pages} 页</span>
+        <button class="pgNext"${PAGE >= pages ? ' disabled' : ''}>下一页</button>
+      </span>
+    </div>`;
+  };
+
+  let html = pagerBar(false) + `<table class="fixed"><colgroup>
     <col style="width:23%"><col style="width:10%"><col style="width:10%"><col style="width:6%">
     <col style="width:8%"><col style="width:10%"><col style="width:15%"><col style="width:11%"><col style="width:7%">
   </colgroup><thead><tr>
@@ -835,11 +1247,11 @@ function renderTable(){
     <th data-k="prompt"${arrow('prompt')}>input</th>
     <th data-k="rate"${arrow('rate')} class="ctr">命中率</th>
     <th data-k="credit"${arrow('credit')} class="ctr">积分</th>
-    <th data-k="cost"${arrow('cost')} class="ctr" title="从 DeepSeek 开放平台实际扣除的费用，只统计直连计费的模型">API 消费<small>(元)</small></th>
+    <th data-k="cost"${arrow('cost')} class="ctr" title="只统计直连计费的模型，按 pricing.toml 的 API 刊例价估算">API 消费<small>(元)</small></th>
     <th data-k="out"${arrow('out')}>output</th>
   </tr></thead><tbody>`;
 
-  arr.forEach(s => {
+  view.forEach(s => {
     const r = s.prompt ? 100 * s.hit / s.prompt : 0;
     html += `<tr class="row" data-id="${s.id}">
       <td class="l"><div class="t1" title="${esc(s.title)}">${esc(s.title)}</div>
@@ -867,7 +1279,7 @@ function renderTable(){
       </td></tr>`;
     }
   });
-  html += '</tbody></table>';
+  html += '</tbody></table>' + pagerBar(true);
   const host = document.getElementById('sessTable');
   host.innerHTML = html;
 
@@ -876,9 +1288,26 @@ function renderTable(){
       const k = th.dataset.k;
       if (k === sortKey) sortDir *= -1;
       else { sortKey = k; sortDir = (k === 'project' || k === 'start') ? 1 : -1; }
+      PAGE = 1;                      // 换排序回到第一页
       renderTable();
     };
   });
+
+  // 分页控件（上下两份，统一用 class 绑定）
+  const toTop = () => {
+    const sec = document.getElementById('sessSection');
+    if (sec) sec.scrollIntoView({block: 'start'});
+  };
+  host.querySelectorAll('.pageSize').forEach(sel => {
+    sel.onchange = () => { PAGE_SIZE = +sel.value; PAGE = 1; renderTable(); toTop(); };
+  });
+  host.querySelectorAll('.pgPrev').forEach(b => {
+    b.onclick = () => { if (PAGE > 1) { PAGE--; renderTable(); toTop(); } };
+  });
+  host.querySelectorAll('.pgNext').forEach(b => {
+    b.onclick = () => { if (PAGE < pages) { PAGE++; renderTable(); toTop(); } };
+  });
+
   host.querySelectorAll('tr.row').forEach(tr => {
     tr.onclick = () => {
       openId = (openId === tr.dataset.id) ? null : tr.dataset.id;
@@ -899,11 +1328,15 @@ function renderTable(){
 const pad2 = n => String(n).padStart(2, '0');
 const dstr = dt => `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
 let RANGE = 'month';          // 默认本月
+let CUSTOM = {from: '', to: ''};   // 自定义区间，空值表示该端不限制
 let V = null;                 // 当前视图下的聚合结果
 
 function windowRange(){
   const all = D.byDay.map(x => x.d);
   if (!all.length) return {from: '', to: ''};
+  if (RANGE === 'custom') {
+    return {from: CUSTOM.from || all[0], to: CUSTOM.to || all[all.length - 1]};
+  }
   if (RANGE === 'all') return {from: all[0], to: all[all.length - 1]};
   const today = new Date();
   if (RANGE === 'month') {
@@ -979,25 +1412,128 @@ function computeView(){
   V = {totals: totals, byDay: byDay, byModel: byModel, sessions: sessions};
 }
 
+/* ---------- 数据自检 ---------- */
+function renderAudit(){
+  const a = D.audit, box = document.getElementById('auditBox');
+  if (!box) return;
+  if (!a) { box.innerHTML = '<div class="empty">无自检数据</div>'; return; }
+
+  let h = '<table class="audit"><thead><tr><th>扫描根</th><th>状态</th><th style="text-align:right">文件数</th></tr></thead><tbody>';
+  a.roots.forEach(r => {
+    h += '<tr><td><code>' + esc(r.path) + '</code>'
+       + (r.archive ? ' <span class="tag tg-c">归档</span>' : '') + '</td>'
+       + '<td>' + (r.exists ? '<span class="ok">✓ 可读</span>' : '<span class="bad">✗ 不存在</span>') + '</td>'
+       + '<td style="text-align:right">' + r.files + '</td></tr>';
+  });
+  h += '</tbody></table>';
+
+  const db = a.db;
+  if (db) {
+    h += '<div class="audit-db">WorkBuddy 数据库校验：共 ' + db.total + ' 个会话，未删除 ' + db.active + ' 个';
+    if (db.missing.length) {
+      h += '<div class="audit-alert bad">其中 ' + db.missing.length + ' 个未删除的会话找不到日志文件</div>'
+         + '<ul class="audit-list">' + db.missing.map(m =>
+             '<li><code>' + esc(m.id.slice(0, 8)) + '</code> ' + esc(m.title || '(无标题)')
+             + ' <span class="audit-sub">· ' + esc(m.status) + '</span></li>').join('') + '</ul>'
+         + '<div class="audit-tip">这些会话的日志已不在任何扫描根里，它们的用量不会计入统计。'
+         + '若日志被手动移到别处，用环境变量 <code>WBTD_EXTRA_ROOTS</code> 指定目录（多个用 <code>;</code> 分隔）。</div>';
+    } else {
+      h += '，<span class="ok">日志齐全</span>';
+    }
+    h += '</div>';
+  } else {
+    h += '<div class="audit-db audit-sub">未找到 workbuddy.db，跳过数据库交叉校验</div>';
+  }
+
+  if (a.orphans.length) {
+    h += '<div class="audit-alert bad">发现 ' + a.orphans.length + ' 个会话日志没被统计</div>'
+       + '<ul class="audit-list">' + a.orphans.map(p => '<li><code>' + esc(p) + '</code></li>').join('') + '</ul>'
+       + '<div class="audit-tip">这些文件不在 <code>&lt;扫描根&gt;/&lt;一层目录&gt;/&lt;会话&gt;.jsonl</code> 的形状上。'
+       + '移到 <code>archive/&lt;批次名&gt;/&lt;原文件名&gt;.jsonl</code> 即可纳入统计。</div>';
+  }
+  if (a.duplicates.length) {
+    h += '<div class="audit-alert">同一会话存在多份副本（已按实时优先去重，不会重复计数）</div>'
+       + '<ul class="audit-list">' + a.duplicates.map(d =>
+           '<li><code>' + esc(d.sid.slice(0, 8)) + '</code> 共 ' + d.paths.length + ' 份'
+           + d.paths.map(p => '<br><span class="audit-sub"><code>' + esc(p) + '</code></span>').join('')
+           + '</li>').join('') + '</ul>';
+  }
+  if (!a.orphans.length && !a.duplicates.length && !(a.db && a.db.missing.length)) {
+    h += '<div class="ok" style="margin-top:10px">✓ 未发现遗漏或重复，统计范围完整</div>';
+  }
+  box.innerHTML = h;
+}
+
 function renderAll(){
   computeView();
+  PAGE = 1;                     // 切换时间区间后回到第一页
   renderKpis();
   drawTrend();
   drawCredit();
   drawApiCost();
   drawModels();
   renderTable();
+  renderAudit();
   const w = windowRange();
-  document.getElementById('rangeHint').textContent = w.from ? `${w.from} ~ ${w.to}` : '';
+  // 自定义模式下方已有日期输入框，这里不再重复显示区间
+  document.getElementById('rangeHint').textContent =
+    (w.from && RANGE !== 'custom') ? `${w.from} ~ ${w.to}` : '';
 }
+
+const dateRangeEl = document.getElementById('dateRange');
+const dateFromEl = document.getElementById('dateFrom');
+const dateToEl = document.getElementById('dateTo');
+
+// 日期选择限定在已有数据范围内，避免选出一段空区间
+(function initDateBounds(){
+  const all = D.byDay.map(x => x.d);
+  if (!all.length) return;
+  [dateFromEl, dateToEl].forEach(el => { el.min = all[0]; el.max = all[all.length - 1]; });
+})();
+
+function syncCustomInputs(){
+  dateFromEl.value = CUSTOM.from || '';
+  dateToEl.value = CUSTOM.to || '';
+}
+
+function onCustomDateChange(){
+  let f = dateFromEl.value, t = dateToEl.value;
+  if (f && t && f > t) {                 // 起止填反了自动对调
+    [f, t] = [t, f];
+    dateFromEl.value = f; dateToEl.value = t;
+  }
+  CUSTOM = {from: f, to: t};
+  if (RANGE === 'custom') renderAll();
+}
+dateFromEl.onchange = onCustomDateChange;
+dateToEl.onchange = onCustomDateChange;
 
 document.querySelectorAll('#rangeSeg button').forEach(btn => {
   btn.onclick = () => {
     RANGE = btn.dataset.r;
     document.querySelectorAll('#rangeSeg button').forEach(b => b.classList.toggle('on', b === btn));
+    if (RANGE === 'custom') {
+      // 首次进入自定义，默认填最近 7 天，省得空白
+      if (!CUSTOM.from || !CUSTOM.to) {
+        const all = D.byDay.map(x => x.d);
+        CUSTOM.to = all[all.length - 1];
+        CUSTOM.from = all[Math.max(0, all.length - 7)];
+        syncCustomInputs();
+      }
+      dateRangeEl.hidden = false;
+    } else {
+      dateRangeEl.hidden = true;
+    }
     renderAll();
   };
 });
+
+// 归档会话提示：让「数字比预期少」时能一眼看出是否漏读了归档
+if (D.archivedSessions) {
+  const el = document.getElementById('arcHint');
+  if (el) el.innerHTML = ` · 含归档 ${D.archivedSessions} 个会话`;
+  el && (el.title = '已从 ' + D.archiveRoot + ' 读取');
+}
 
 renderAll();
 </script>
