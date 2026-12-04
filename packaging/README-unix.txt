@@ -7,13 +7,13 @@ Token 用量看板 · Linux / macOS 版
 ----
 解压后运行：
 
-    ./workbuddy-usage-dashboard
+    ./who-ate-my-rice
 
 面板会生成在当前目录（token_dashboard.html），并尝试自动打开浏览器。
 
 想换输出位置：
 
-    WBTD_OUT=/某个目录 ./workbuddy-usage-dashboard
+    WBTD_OUT=/某个目录 ./who-ate-my-rice
 
 
 macOS 用户必读
@@ -28,7 +28,7 @@ macOS 用户必读
 
   2. 终端里跑一次（把路径换成实际位置）：
 
-         xattr -d com.apple.quarantine ./workbuddy-usage-dashboard
+         xattr -d com.apple.quarantine ./who-ate-my-rice
 
      之后就能正常双击或运行
 
@@ -41,7 +41,7 @@ Linux 用户
 ----------
 解压后如果提示没有执行权限：
 
-    chmod +x ./workbuddy-usage-dashboard
+    chmod +x ./who-ate-my-rice
 
 
 数据从哪来
@@ -60,8 +60,8 @@ Linux 用户
 --------------
 用环境变量指定：
 
-    WBTD_ROOT=/path/to/workbuddy/projects ./workbuddy-usage-dashboard
-    WBTD_DSH_ROOT=/path/to/dsh/sessions ./workbuddy-usage-dashboard
+    WBTD_ROOT=/path/to/workbuddy/projects ./who-ate-my-rice
+    WBTD_DSH_ROOT=/path/to/dsh/sessions ./who-ate-my-rice
 
 如果某个工具确实装了但没被识别，多半是它把数据放在了别的位置。
 欢迎反馈实际路径，后续版本会加进自动探测列表。

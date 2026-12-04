@@ -4,7 +4,7 @@
 本地用法（在项目根目录）：
     python -m PyInstaller --clean --noconfirm build.spec
 
-产物：dist/workbuddy-usage-dashboard
+产物：dist/who-ate-my-rice
 
 只服务 Linux / macOS。Windows 版仍走 releases/ 下的精简版与免安装版，
 不用这个 spec（那边靠 launch.bat 找 Python，机制完全不同）。
@@ -36,7 +36,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="workbuddy-usage-dashboard",
+    name="who-ate-my-rice",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

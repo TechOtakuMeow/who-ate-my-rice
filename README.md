@@ -1,8 +1,10 @@
-# Token 用量面板 · WorkBuddy
+# 白饭账本 · who-ate-my-rice
 
-把 WorkBuddy 本地会话日志变成一张可视化的用量看板：token 消耗、缓存命中率、积分去向、API 花费，一屏看清。
+统计本机 AI 编程工具的 token 用量、缓存命中率、积分去向和 API 花费，一屏看清谁在吃白饭。
 
-> A single-file dashboard that turns your local WorkBuddy session logs into token / cache-hit / credit / cost analytics.
+目前支持 **WorkBuddy** 和 **DeepSeekHarness（DSH）**：装了哪个读哪个，两个都装就一起统计，一个都没有会提示实际查找的路径。
+
+> A single-file dashboard that turns your local AI coding tool session logs into token / cache-hit / credit / cost analytics. Supports WorkBuddy and DeepSeekHarness.
 
 ![预览：顶部概览与按天趋势](docs/preview.png)
 
@@ -87,16 +89,16 @@ WorkBuddy 每次模型调用都会在本地日志里留下 usage 记录（输入
 | `...-macos-x86_64.tar.gz` | Intel 芯片的 Mac |
 
 ```bash
-tar -xzf workbuddy-usage-dashboard-*.tar.gz
-./workbuddy-usage-dashboard
+tar -xzf who-ate-my-rice-*.tar.gz
+./who-ate-my-rice
 ```
 
-面板生成在当前目录的 `token_dashboard.html`，并自动打开浏览器。想换输出位置：`WBTD_OUT=/某个目录 ./workbuddy-usage-dashboard`。
+面板生成在当前目录的 `token_dashboard.html`，并自动打开浏览器。想换输出位置：`WBTD_OUT=/某个目录 ./who-ate-my-rice`。
 
 **macOS 首次运行会被系统拦下**（提示"无法验证开发者"或"已损坏"）。这个包没有代码签名——签名要每年 99 美元的开发者账号，个人工具不值当。放行一次即可：
 
 ```bash
-xattr -dr com.apple.quarantine ./workbuddy-usage-dashboard
+xattr -dr com.apple.quarantine ./who-ate-my-rice
 ```
 
 系统要求：Linux 需 glibc 2.35+（Ubuntu 22.04 / Debian 12 起），macOS 需 12+。

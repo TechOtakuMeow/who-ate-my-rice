@@ -102,7 +102,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          BIN=./dist/workbuddy-usage-dashboard
+          BIN=./dist/who-ate-my-rice
           test -x "$BIN" || { echo "产物没有可执行权限"; exit 1; }
           file "$BIN" || true
           ls -lh "$BIN"
@@ -132,10 +132,10 @@ jobs:
         run: |
           set -euo pipefail
           VER="${GITHUB_REF_NAME:-v0.0.0-dev}"
-          OUT="workbuddy-usage-dashboard-${VER}-${{ matrix.label }}.tar.gz"
+          OUT="who-ate-my-rice-${VER}-${{ matrix.label }}.tar.gz"
           # 附一份说明，mac 用户需要它才知道怎么绕过 Gatekeeper
           cp packaging/README-unix.txt dist/使用说明.txt
-          tar -czf "$OUT" -C dist workbuddy-usage-dashboard 使用说明.txt
+          tar -czf "$OUT" -C dist who-ate-my-rice 使用说明.txt
           echo "ASSET=${OUT}" >> "$GITHUB_ENV"
           echo "--- 包内清单 ---"
           tar -tzf "$OUT"

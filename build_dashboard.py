@@ -30,7 +30,7 @@ def _work_dir():
     """可写目录：面板产物放这里。
 
     源码运行仍是脚本目录（与旧行为一致）；打包运行改用当前工作目录，
-    这样用户在哪儿运行 ./workbuddy-usage-dashboard，面板就出在哪儿。
+    这样用户在哪儿运行 ./who-ate-my-rice，面板就出在哪儿。
     """
     if getattr(sys, "frozen", False):
         return os.path.normpath(os.environ.get("WBTD_OUT") or os.getcwd())
@@ -825,7 +825,7 @@ TEMPLATE = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Token 用量、缓存命中率与积分</title>
+<title>白饭账本 · Token 用量</title>
 <style>
   :root{
     --bg:#f6f7f9;
@@ -976,8 +976,8 @@ TEMPLATE = r"""<!DOCTYPE html>
 <body>
 <div class="wrap">
   <header>
-    <h1>Token 用量、缓存命中率与积分</h1>
-    <div class="stamp">数据快照 __STAMP__ · 本地会话日志统计<span id="arcHint"></span><br>
+    <h1>白饭账本</h1>
+    <div class="stamp">谁在吃白饭 · 数据快照 __STAMP__ · 本地会话日志统计<span id="arcHint"></span><br>
       <span style="font-size:11.5px;opacity:.75">双击同目录的 launch.bat 可更新快照 · __PRICING__</span></div>
   </header>
 

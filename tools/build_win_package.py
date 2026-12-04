@@ -201,7 +201,7 @@ def zip_dir(src_dir, out_path):
 
 def build_bundled(version, out_dir, cache_dir, build_root):
     """免安装版：脚本 + 嵌入式 Python。"""
-    name = "workbuddy-usage-dashboard-%s-win64" % version
+    name = "who-ate-my-rice-%s-win64" % version
     work = os.path.join(build_root, name)
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(os.path.join(work, "python"), exist_ok=True)
@@ -222,7 +222,7 @@ def build_bundled(version, out_dir, cache_dir, build_root):
 
 def build_slim(version, out_dir, build_root):
     """精简版：只有脚本，靠系统或 WorkBuddy 自带的 Python。"""
-    name = "workbuddy-usage-dashboard-%s-slim" % version
+    name = "who-ate-my-rice-%s-slim" % version
     work = os.path.join(build_root, name)
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work, exist_ok=True)
