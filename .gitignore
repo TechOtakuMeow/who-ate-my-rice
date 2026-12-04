@@ -19,3 +19,6 @@ desktop.ini
 # 本地归档与发布包，不入库
 archive/
 *.zip
+
+# WorkBuddy 工作区数据（含会话记忆，绝不入库）
+.workbuddy/
