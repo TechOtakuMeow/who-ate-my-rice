@@ -68,6 +68,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
+      # macOS runner 的并发额度很紧，两个架构并行会被直接取消（job 分配到
+      # runner 的同一秒就 completed，steps 全空）。串行跑，慢一点但稳。
+      max-parallel: 1
       matrix:
         include:
           # Ubuntu 22.04 而非 latest：产物绑定构建机的 glibc 版本。
