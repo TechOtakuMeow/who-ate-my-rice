@@ -16,9 +16,5 @@ venv/
 Thumbs.db
 desktop.ini
 
-# 本地归档与发布包，不入库
-archive/
-*.zip
-
-# WorkBuddy 工作区数据（含会话记忆，绝不入库）
+# 防御性：工作区根若与仓库根重合，避免记忆入库
 .workbuddy/
