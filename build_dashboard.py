@@ -1056,11 +1056,11 @@ TEMPLATE = r"""<!DOCTYPE html>
       <p><b>命中率</b> = 命中缓存的 input token ÷ input token 总量。命中部分通常按更低单价计费，也可能更快，所以这个数越高越省。</p>
       <p><b>首轮天然偏低</b>：新开会话时上下文要首次写入缓存，这一轮几乎全算未命中。第 2 轮起复用前文，命中率会跳到 90% 以上。所以不要用单轮数据判断优劣。</p>
       <p><b>拉低命中率的常见原因</b>：频繁新开会话；在会话里改动系统提示或大段文件内容导致前缀失效；两次提问间隔太久，缓存已过期；每轮都塞入大量新文件。 </p>
-      <p><b>积分性价比线</b>：把当前区间内「积分折算」的总金额除以「积分消耗」的总积分，得到 1 千积分等价多少钱。买积分的单价低于这个数，就比直接调 API 划算；高于它则相反。腾讯云 Token Plan 文档确认 WorkBuddy 积分的抵扣价与各家 API 刊例价一致，所以这个数在不同区间之间基本稳定，可以直接拿来比价。</p>
+      <p><b>积分性价比线</b>：把当前区间内「积分折算」的总金额除以「积分消耗」的总积分，得到 1 千积分等价多少钱。这是<b>抵扣价值</b>——1 积分抵 0.05 元的 API 用量，和各家刊例价对得上。注意它<b>不是你的购买成本</b>：WorkBuddy 是套餐订阅制，买套餐摊薄后每积分的实际单价通常远低于这个数。所以「低于此价买积分更划算」里的「价」，指的是你买套餐的单价。</p>
       <p><b>两层计费，别混</b>：<br>
       ① <b>WorkBuddy 怎么扣你</b>：<span class="tag tg-c">积分</span> 走 WorkBuddy 套餐，扣 <b>WorkBuddy 积分</b>，不产生现金支出；<span class="tag tg-d">直连</span> 用你自己的 API Key 按 token 实付，<b>不扣 WorkBuddy 积分</b>（日志里 credit 为 0）；<span class="tag tg-f">免费</span> 是平台免费额度。<br>
       ② <b>厂商怎么收钱</b>：按量付费（元/百万 token，记在 <code>pricing.toml</code>，能算金额）；厂商订阅（包月，如 CodingPlan，折算不出单价）；厂商积分（各家自己的体系，汇率各不相同）。后两类本工具<b>不统计</b>。<br>
-      <b>「积分」在本页面只指 WorkBuddy 积分</b>，别把 <code>credit_price_cny = 0.05</code> 当成厂商积分的汇率。页面上标「元」的只统计直连模型，按 API 刊例价估算——走按量付费时是实付，走厂商订阅或赠送额度时只是<b>等价价值，不是账单</b>。</p>
+      <b>「积分」在本页面只指 WorkBuddy 积分</b>，别把 <code>credit_price_cny = 0.05</code> 当成厂商积分的汇率，也别当成你买积分的实际成本——那是抵扣价。腾讯云 Token Plan 的积分是另一套体系，两者基础定价相近但互不相通。</p>
       <p><b>积分怎么来的</b>：本地日志里每条模型回复都带一个 <code>credit</code> 字段，这里把它逐条累加，所以能拆到天、到会话、到模型。因计费规则可能调整，<b>官方数字以 WorkBuddy 官网为准</b>：应用内点左下角头像 → 设置 → 套餐与积分；或到官网右上角头像 → 个人中心 → 套餐与用量 → 积分消耗明细。</p>
       <p><b>积分和命中率的关系</b>：命中缓存的 token 单价低，未命中的按全价。所以「每百万 token 积分」这条线往上走，通常意味着那段时间新开会话多、或每轮灌入了大量新内容。</p>
       <p style="margin-top:10px">数据来自 <code>~/.workbuddy/projects/&lt;项目&gt;/&lt;会话&gt;.jsonl</code> 中每条回复的 usage 字段；已归档的会话会从 <code>archive/</code> 目录一并读取（同一会话只计一次，不重复累加）。本机装了 DeepSeekHarness 的话，它的会话缓存 <code>~/.dsh/storages/session_projcache/sessions/*.json</code> 也会并入，明细里标 <span class="tag tg-d">DSH</span>，按直连计费；DSH 只有会话级累计，没有逐轮数据。要更新快照，重跑 <code>build_dashboard.py</code>（或双击 <code>launch.bat</code>）。</p>
