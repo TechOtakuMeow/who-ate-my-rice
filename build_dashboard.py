@@ -1139,6 +1139,14 @@ function renderKpis(){
   }
   // 缓存省下的钱 = 全部未命中要花的钱 - 实际花的钱
   const saved = Math.max(0, (t.costFull || 0) - (t.cost || 0));
+  // 月消耗预测：按区间内实际有数据的天数平均，再放大到 30 天。
+  // 用「有数据的天数」而不是日历跨度，避免月初几天被当成整月摊薄。
+  const dates = (V.byDay || []).filter(d => d.calls > 0).map(d => d.d).sort();
+  const spanDays = dates.length;
+  const monCredit = spanDays ? t.credit / spanDays * 30 : 0;
+  const monValue = spanDays ? (t.costCredit || 0) / spanDays * 30 : 0;
+  const monDirect = spanDays ? (t.costDirect || 0) / spanDays * 30 : 0;
+
   items.push(
     // 每百万 input 花多少积分，直接受命中率影响：命中部分按缓存价扣，便宜得多
     {lab:'缓存命中率', val:pct(t.hit,t.prompt),
@@ -1147,10 +1155,19 @@ function renderKpis(){
      title:'柱顶那截红色就是未命中。\n'
           +'省下的钱 = 假设全部未命中要花的金额 − 实际花的金额。\n'
           +'「积分/百万」的分母是 input token，命中部分按缓存价扣，所以命中率越高这个数越低。'},
-    {lab:'input token', val:fmt(t.prompt), note:`未命中 ${fmt(t.miss)} · output ${fmt(t.out)}`},
-    {lab:'模型调用', val:t.calls.toLocaleString(),
-     note:`${t.sessions} 个会话`}
+    {lab:'input token', val:fmt(t.prompt), note:`未命中 ${fmt(t.miss)} · output ${fmt(t.out)}`}
   );
+  if (showCredit) {
+    items.push({lab:'月消耗预测', val:Math.round(monCredit).toLocaleString(), unit:'积分/月',
+                note:`≈ ${monValue.toFixed(0)} 元/月 · 按 ${spanDays} 天推算`,
+                color:'#2f6fb3',
+                title:'把当前区间的用量按「有数据的天数」平均，再放大到 30 天。\n'
+                     +'区间太短（比如月初几天）时误差会比较大，只作参考。'});
+  } else {
+    items.push({lab:'月消耗预测', val:monDirect.toFixed(2), unit:'元/月',
+                note:`按 ${spanDays} 天推算`, color:'#c0504d',
+                title:'把当前区间的花费按「有数据的天数」平均，再放大到 30 天。'});
+  }
   if (showCredit) {
     const idx = items.findIndex(i => i.lab === '积分性价比线');
     if (idx >= 0) items[idx].title =
