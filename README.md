@@ -55,18 +55,20 @@ WorkBuddy 每次模型调用都会在本地日志里留下 usage 记录（输入
 
 ## 快速开始
 
-### Windows：两个版本，按需选
+### Windows：两个版本
 
-| 版本 | 需要 Python | 大小 | 说明 |
-|---|---|---|---|
-| **免安装版** | 不需要 | 10.5 MB | 自带 Python 3.13 运行时，解压后双击 `启动.bat` |
-| **精简版** | 3.11+ | 44 KB | 只有脚本，用你电脑上已有的 Python |
+这个工具统计的是 WorkBuddy 的用量，用它的机器上一定有 WorkBuddy —— 而 WorkBuddy 自带 Python。**所以精简版是默认选择。**
 
-**如果你装了 WorkBuddy，直接用精简版就行**——WorkBuddy 自带 Python，启动器会自动找到它，什么都不用配。
+| 版本 | 大小 | 适合谁 |
+|---|---|---|
+| **精简版**（推荐） | 44 KB | 装了 WorkBuddy 就能直接跑，启动器会自动找到它自带的 Python |
+| **免安装版**（备用） | 10.5 MB | Python 探测失败时的兜底，自带 3.13 运行时，双击就跑 |
+
+两者功能完全一样，区别只在 Python 从哪来。选哪个都行。
 
 精简版找 Python 的顺序：WorkBuddy 自带的 → 系统 PATH 里的 → 都没有则提示去哪下载。注意 Windows 自带的 `WindowsApps\python.exe` 是应用商店占位程序，`where python` 能查到但跑不起来，所以启动器会实际执行一次 `import tomllib` 验证，不会误判。
 
-**电脑上没有 Python？** 装 WorkBuddy 客户端（自带），或到 [python.org/downloads](https://www.python.org/downloads/) 下载 3.11+，安装时勾选 “Add python.exe to PATH”。
+**精简版提示找不到 Python？** 先重开一次 WorkBuddy（升级后链接可能没重建）；还不行就换免安装版，或到 [python.org/downloads](https://www.python.org/downloads/) 装 3.11+，安装时勾选 “Add python.exe to PATH”。
 
 ### 源码版
 
