@@ -15,16 +15,45 @@ import sys
 import tomllib
 from collections import defaultdict
 
+def _src_dir():
+    """只读资源所在目录。
+
+    源码运行是脚本目录；PyInstaller 打包后 __file__ 指向临时解压目录，
+    pricing.toml 在那里，但产物不能往那儿写（运行结束就被删）。
+    """
+    if getattr(sys, "frozen", False):
+        return getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(sys.executable)))
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def _work_dir():
+    """可写目录：面板产物放这里。
+
+    源码运行仍是脚本目录（与旧行为一致）；打包运行改用当前工作目录，
+    这样用户在哪儿运行 ./workbuddy-usage-dashboard，面板就出在哪儿。
+    """
+    if getattr(sys, "frozen", False):
+        return os.path.normpath(os.environ.get("WBTD_OUT") or os.getcwd())
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+SRC_DIR = _src_dir()
+WORK_DIR = _work_dir()
+
 ROOT = os.path.normpath(os.environ.get("WBTD_ROOT") or os.path.expanduser("~/.workbuddy/projects"))
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "token_dashboard.html")
+OUT = os.path.join(WORK_DIR, "token_dashboard.html")
 
-# 价格表：默认读同目录 pricing.toml，可用环境变量指向别处。
-PRICING_PATH = os.environ.get("WBTD_PRICING") or os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "pricing.toml")
+# 价格表：默认读资源目录下的 pricing.toml，可用环境变量指向别处。
+PRICING_PATH = os.environ.get("WBTD_PRICING") or os.path.join(SRC_DIR, "pricing.toml")
 
-# 归档目录：脚本上级的 archive/<批次>/<会话>.jsonl。
+# 归档目录：<工作目录>/archive/<批次>/<会话>.jsonl。
 # 会话被移出 ~/.workbuddy/projects 后仍应计入统计，否则历史消费会凭空消失。
-ARCHIVE_ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "archive")
+# 源码运行时工作目录就是脚本目录，于是落到脚本上级的 archive（与旧行为一致）；
+# 打包运行时是当前目录下的 archive，不存在就自动跳过。
+if getattr(sys, "frozen", False):
+    ARCHIVE_ROOT = os.path.join(WORK_DIR, "archive")
+else:
+    ARCHIVE_ROOT = os.path.join(os.path.dirname(WORK_DIR), "archive")
 
 
 def scan_roots():
@@ -384,6 +413,55 @@ def iter_records(path):
                 continue
 
 
+# ---------- DeepSeekHarness ----------
+def dsh_cache_dir():
+    """DSH 的会话投影缓存目录，不存在返回 None。"""
+    p = os.path.expanduser("~/.dsh/storages/session_projcache/sessions")
+    return p if os.path.isdir(p) else None
+
+
+def collect_dsh_sessions():
+    """读取 DeepSeekHarness 的会话缓存。
+
+    DSH 只保留会话级累计（tokenUsage.totals），没有逐轮记录，
+    所以每个会话压成一条汇总记录，时间取会话创建时刻。
+
+    原始记录是 session.v4.jsonl.zstd，zstd 解压要到 Python 3.14 才进标准库，
+    这里不碰它——投影缓存里已经有同样的数字。
+    """
+    root = dsh_cache_dir()
+    if not root:
+        return []
+    out = []
+    for f in sorted(glob.glob(os.path.join(root, "session-*.json"))):
+        try:
+            with open(f, encoding="utf-8") as fh:
+                rec = json.load(fh).get("record") or {}
+            rows = rec.get("rows") or {}
+            ident = rec.get("identity") or {}
+            totals = ((rows.get("tokenUsage") or {}).get("val") or {}).get("totals") or {}
+            last = ((rows.get("modelSelection") or {}).get("val") or {}).get("lastUsed") or {}
+            title = (rows.get("title") or {}).get("val") or ""
+            hit = int(totals.get("cacheReadTokens") or 0)
+            miss = int(totals.get("uncachedInputTokens") or 0)
+            out_tok = int(totals.get("outputTokens") or 0)
+            if not (hit or miss or out_tok):
+                continue                      # 空会话，跳过
+            ts = int(ident.get("createdAt") or 0)
+            if not ts:
+                ts = int(os.path.getmtime(f) * 1000)
+            out.append({
+                "id": os.path.basename(f).replace("session-", "").replace(".json", "")[:8],
+                "title": title if isinstance(title, str) and title.strip() else "DSH 会话",
+                "model": last.get("model") or "unknown",
+                "provider": last.get("provider") or "",
+                "hit": hit, "miss": miss, "out": out_tok, "ts": ts,
+            })
+        except Exception:
+            continue                          # 单个文件坏了不影响整体
+    return out
+
+
 def main():
     files, archived_paths = collect_log_files()
     if not files:
@@ -480,6 +558,65 @@ def main():
             "start": rounds[0][0],
             "end": rounds[-1][0],
             "rounds": rounds,
+        })
+
+    # ---------- 并入 DeepSeekHarness 的用量 ----------
+    # DSH 走 DeepSeek 官方账号按 token 实付，不涉及 WorkBuddy 积分，
+    # 所以 credit 恒为 0，后面按模型累计积分判定时会自动归到「直连」。
+    dsh_sessions = collect_dsh_sessions()
+    for ds in dsh_sessions:
+        dt_obj = datetime.datetime.fromtimestamp(ds["ts"] / 1000)
+        d = dt_obj.strftime("%Y-%m-%d")
+        model = ds["model"]
+        cost, cost_full = api_cost(ds["hit"], ds["miss"], ds["out"], model, dt_obj)
+        if cost is None:
+            unpriced["calls"] += 1
+            unpriced["tokens"] += ds["hit"] + ds["miss"] + ds["out"]
+            unpriced["models"].add(model)
+            cost = cost_full = 0.0
+        else:
+            priced_models.add(model)
+        ptotal = ds["hit"] + ds["miss"]
+        totals["hit"] += ds["hit"]
+        totals["miss"] += ds["miss"]
+        totals["prompt"] += ptotal
+        totals["out"] += ds["out"]
+        totals["cost"] += cost
+        totals["cost_full"] += cost_full
+        totals["calls"] += 1
+        for k, v in (("prompt", ptotal), ("hit", ds["hit"]), ("miss", ds["miss"]),
+                     ("out", ds["out"]), ("cost", cost), ("cost_full", cost_full)):
+            by_day[d][k] += v
+        by_day[d]["calls"] += 1
+        by_model[model]["prompt"] += ptotal
+        by_model[model]["hit"] += ds["hit"]
+        by_model[model]["miss"] += ds["miss"]
+        by_model[model]["out"] += ds["out"]
+        by_model[model]["cost"] += cost
+        by_model[model]["calls"] += 1
+        md = model_day[model][d]
+        md["hit"] += ds["hit"]
+        md["miss"] += ds["miss"]
+        md["out"] += ds["out"]
+        md["cost"] += cost
+        md["calls"] += 1
+        sessions.append({
+            "id": ds["id"],
+            "title": ds["title"],
+            "project": "DeepSeekHarness",
+            "src": "dsh",
+            "calls": 1,
+            "prompt": ptotal,
+            "hit": ds["hit"],
+            "miss": ds["miss"],
+            "out": ds["out"],
+            "credit": 0.0,
+            "cost": round(cost, 2),
+            "costFull": round(cost_full, 2),
+            "start": ds["ts"],
+            "end": ds["ts"],
+            "rounds": [[ds["ts"], ds["hit"], ds["miss"], ds["out"], 0.0,
+                        round(cost, 4), d, model]],
         })
 
     sessions.sort(key=lambda s: s["start"])
@@ -671,6 +808,7 @@ TEMPLATE = r"""<!DOCTYPE html>
   .seg button:hover{color:#2b3440}
   .seg button.on{background:#fff;color:#1f2a33;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
   .rangehint{font-size:12px;color:#9aa2ad}
+  .tb-div{width:1px;height:18px;background:var(--line);margin:0 2px}
   /* 自定义日期区间 */
   .daterange{display:inline-flex;align-items:center;gap:6px}
   .daterange[hidden]{display:none}
@@ -709,6 +847,10 @@ TEMPLATE = r"""<!DOCTYPE html>
   /* 固定布局：表头与单元格同宽，右边界严格对齐 */
   table.fixed{table-layout:fixed}
   table.fixed th,table.fixed td{overflow:hidden;text-overflow:ellipsis}
+  /* 来源色条：绿=WorkBuddy，蓝=DSH */
+  td.src-wb{box-shadow:inset 3px 0 0 #2b8a6f}
+  td.src-dsh{box-shadow:inset 3px 0 0 #2f6fb3}
+  tr.row-dsh td{background:#f6f9fd}
   /* 会话表分页 */
   .pager{display:flex;align-items:center;gap:14px;flex-wrap:wrap;
     margin:0 0 10px;font-size:12.5px;color:var(--sub)}
@@ -792,6 +934,12 @@ TEMPLATE = r"""<!DOCTYPE html>
   </header>
 
   <div class="toolbar">
+    <div class="seg" id="srcSeg">
+      <button data-s="all" class="on">全部</button>
+      <button data-s="wb">WorkBuddy</button>
+      <button data-s="dsh">DSH</button>
+    </div>
+    <span class="tb-div"></span>
     <div class="seg" id="rangeSeg">
       <button data-r="7">近 7 天</button>
       <button data-r="30">近 30 天</button>
@@ -871,7 +1019,7 @@ TEMPLATE = r"""<!DOCTYPE html>
       <b>「积分」在本页面只指 WorkBuddy 积分</b>，别把 <code>credit_price_cny = 0.05</code> 当成厂商积分的汇率。页面上标「元」的只统计直连模型，按 API 刊例价估算——走按量付费时是实付，走厂商订阅或赠送额度时只是<b>等价价值，不是账单</b>。</p>
       <p><b>积分怎么来的</b>：本地日志里每条模型回复都带一个 <code>credit</code> 字段，这里把它逐条累加，所以能拆到天、到会话、到模型。因计费规则可能调整，<b>官方数字以 WorkBuddy 官网为准</b>：应用内点左下角头像 → 设置 → 套餐与积分；或到官网右上角头像 → 个人中心 → 套餐与用量 → 积分消耗明细。</p>
       <p><b>积分和命中率的关系</b>：命中缓存的 token 单价低，未命中的按全价。所以「每百万 token 积分」这条线往上走，通常意味着那段时间新开会话多、或每轮灌入了大量新内容。</p>
-      <p style="margin-top:10px">数据来自 <code>~/.workbuddy/projects/&lt;项目&gt;/&lt;会话&gt;.jsonl</code> 中每条回复的 usage 字段；已归档的会话会从 <code>archive/</code> 目录一并读取（同一会话只计一次，不重复累加）。要更新快照，重跑 <code>build_dashboard.py</code>（或双击 <code>launch.bat</code>）。</p>
+      <p style="margin-top:10px">数据来自 <code>~/.workbuddy/projects/&lt;项目&gt;/&lt;会话&gt;.jsonl</code> 中每条回复的 usage 字段；已归档的会话会从 <code>archive/</code> 目录一并读取（同一会话只计一次，不重复累加）。本机装了 DeepSeekHarness 的话，它的会话缓存 <code>~/.dsh/storages/session_projcache/sessions/*.json</code> 也会并入，明细里标 <span class="tag tg-d">DSH</span>，按直连计费；DSH 只有会话级累计，没有逐轮数据。要更新快照，重跑 <code>build_dashboard.py</code>（或双击 <code>launch.bat</code>）。</p>
     </div>
   </section>
 </div>
@@ -913,19 +1061,28 @@ const ring = rate => {
 /* ---------- KPI ---------- */
 function renderKpis(){
   const t = V.totals;
+  const showCredit = t.showCredit !== false;   // 只看 DSH 时，积分相关卡片整块不出现
   const pc = t.promptCredit || t.prompt;   // 分母只算扣积分的模型
   const perM = pc ? t.credit / (pc / 1e6) : 0;
   // 平衡点：这批用量如果改走 API 要花多少 ÷ 实际消耗的积分
   const balance = t.credit > 0 ? t.costCredit / t.credit * 1000 : 0;
-  const items = [
-    {lab:'积分消耗', val:t.credit.toFixed(2), unit:'积分', note:`每百万 input ${perM.toFixed(2)} 积分`, color:'#2f6fb3'},
-    {lab:'直连花费', val:(t.costDirect||0).toFixed(2), unit:'元', note:`积分折算 ${(t.costCredit||0).toFixed(2)} 元`, color:'#c0504d'},
-    {lab:'积分性价比线', val: balance ? balance.toFixed(2) : '—', unit: balance ? '元/千积分' : '',
-      note:'低于此价买积分更划算'},
+  const items = [];
+  if (showCredit) {
+    items.push({lab:'积分消耗', val:t.credit.toFixed(2), unit:'积分',
+                note:`每百万 input ${perM.toFixed(2)} 积分`, color:'#2f6fb3'});
+  }
+  items.push({lab:'直连花费', val:(t.costDirect||0).toFixed(2), unit:'元',
+              note: showCredit ? `积分折算 ${(t.costCredit||0).toFixed(2)} 元` : '按 API 刊例价估算',
+              color:'#c0504d'});
+  if (showCredit) {
+    items.push({lab:'积分性价比线', val: balance ? balance.toFixed(2) : '—',
+                unit: balance ? '元/千积分' : '', note:'低于此价买积分更划算'});
+  }
+  items.push(
     {lab:'缓存命中率', val:pct(t.hit,t.prompt), note:`命中 ${fmt(t.hit)} / 共 ${fmt(t.prompt)}`},
     {lab:'input', val:fmt(t.prompt), note:`未命中 ${fmt(t.miss)} · output ${fmt(t.out)}`},
     {lab:'模型调用', val:t.calls.toLocaleString(), note:`${t.sessions} 个会话`}
-  ];
+  );
   document.getElementById('kpis').innerHTML = items.map(i => `
     <div class="kpi">
       <div class="lab">${i.lab}</div>
@@ -997,6 +1154,12 @@ function drawTrend(){
 
 /* ---------- 每日积分 ---------- */
 function drawCredit(){
+  const sec = document.getElementById('creditSection');
+  if (V.totals.showCredit === false) {   // 只看 DSH：没有积分概念，整块收起
+    sec.style.display = 'none';
+    return;
+  }
+  sec.style.display = '';
   const days = V.byDay;
   const host = document.getElementById('creditChart');
   if (!days.length || !days.some(d => d.credit > 0)) {
@@ -1111,6 +1274,9 @@ const kindTag = k => k === 'credit' ? '<span class="tag tg-c">积分</span>'
   : k === 'free' ? '<span class="tag tg-f">免费</span>'
   : '<span class="tag tg-d">直连</span>';
 
+// 来源色条：绿=WorkBuddy，蓝=DSH
+const srcCls = s => s === 'dsh' ? 'src-dsh' : 'src-wb';
+
 /* ---------- 按模型 ---------- */
 function drawModels(){
   const ms = V.byModel;
@@ -1137,7 +1303,7 @@ function drawModels(){
         const aw = Math.max(2, 100 * m.cost / maxCostD);
         cell = `<div class="credrow"><div class="cbar api"><span style="width:${aw.toFixed(1)}%"></span></div><b class="api">${m.cost.toFixed(2)}</b></div>`;
       }
-      return `<tr><td class="l mono">${esc(m.model)}</td>
+      return `<tr><td class="l mono ${srcCls(m.src)}">${esc(m.model)}</td>
         <td class="ctr">${kindTag(m.kind)}</td>
         <td>${m.calls.toLocaleString()}</td>
         <td>${fmt(m.prompt)}</td>
@@ -1236,9 +1402,15 @@ function renderTable(){
     </div>`;
   };
 
-  let html = pagerBar(false) + `<table class="fixed"><colgroup>
-    <col style="width:23%"><col style="width:10%"><col style="width:10%"><col style="width:6%">
-    <col style="width:8%"><col style="width:10%"><col style="width:15%"><col style="width:11%"><col style="width:7%">
+  // 只看 DSH 时没有积分列，列宽重新分配
+  const showCredit = V.totals.showCredit !== false;
+  const colgroup = showCredit
+    ? `<col style="width:23%"><col style="width:10%"><col style="width:10%"><col style="width:6%">
+       <col style="width:8%"><col style="width:10%"><col style="width:15%"><col style="width:11%"><col style="width:7%">`
+    : `<col style="width:26%"><col style="width:11%"><col style="width:11%"><col style="width:7%">
+       <col style="width:9%"><col style="width:11%"><col style="width:17%"><col style="width:8%">`;
+
+  let html = pagerBar(false) + `<table class="fixed"><colgroup>${colgroup}
   </colgroup><thead><tr>
     <th class="l" data-k="project"${arrow('project')}>会话标题</th>
     <th class="l" data-k="start"${arrow('start')}>开始时间</th>
@@ -1246,34 +1418,34 @@ function renderTable(){
     <th data-k="calls"${arrow('calls')}>轮次</th>
     <th data-k="prompt"${arrow('prompt')}>input</th>
     <th data-k="rate"${arrow('rate')} class="ctr">命中率</th>
-    <th data-k="credit"${arrow('credit')} class="ctr">积分</th>
+    ${showCredit ? `<th data-k="credit"${arrow('credit')} class="ctr">积分</th>` : ''}
     <th data-k="cost"${arrow('cost')} class="ctr" title="只统计直连计费的模型，按 pricing.toml 的 API 刊例价估算">API 消费<small>(元)</small></th>
     <th data-k="out"${arrow('out')}>output</th>
   </tr></thead><tbody>`;
 
   view.forEach(s => {
     const r = s.prompt ? 100 * s.hit / s.prompt : 0;
-    html += `<tr class="row" data-id="${s.id}">
-      <td class="l"><div class="t1" title="${esc(s.title)}">${esc(s.title)}</div>
-        <div class="t2">${esc(s.project)} · <span class="mono">${s.id}</span></div></td>
+    html += `<tr class="row${s.src === 'dsh' ? ' row-dsh' : ''}" data-id="${s.id}">
+      <td class="l ${srcCls(s.src)}"><div class="t1" title="${esc(s.title)}">${esc(s.title)}</div>
+        <div class="t2">${s.src === 'dsh' ? '<span class="tag tg-d" style="margin-right:5px">DSH</span>' : ''}${esc(s.project)} · <span class="mono">${s.id}</span></div></td>
       <td class="l" style="color:#6b7280" title="${tsFmt(s.start)}">${tsShort(s.start)}</td>
       <td class="l" style="color:#6b7280" title="${tsFmt(s.end)}">${tsShort(s.end)}</td>
       <td>${s.calls.toLocaleString()}</td>
       <td>${fmt(s.prompt)}</td>
       <td class="ctr"><div class="rate">${ring(r)}<b>${r.toFixed(1)}%</b></div></td>
-      <td class="ctr">${s.credit > 0
+      ${showCredit ? `<td class="ctr">${s.credit > 0
         ? `<div class="credrow"><div class="cbar"><span style="width:${Math.max(2, 100 * s.credit / maxCredit).toFixed(1)}%"></span></div><b>${s.credit.toFixed(2)}</b></div>`
-        : '<span class="zero">0.00</span>'}</td>
+        : '<span class="zero">0.00</span>'}</td>` : ''}
       <td>${s.cost > 0
         ? `<div class="credrow"><div class="cbar api"><span style="width:${Math.max(2, 100 * s.cost / maxCost).toFixed(1)}%"></span></div><b class="api">${s.cost.toFixed(2)}</b></div>`
         : '<span class="zero">0.00</span>'}</td>
       <td>${fmt(s.out)}</td>
     </tr>`;
     if (openId === s.id) {
-      html += `<tr class="detail"><td colspan="9">
+      html += `<tr class="detail"><td colspan="${showCredit ? 9 : 8}">
         <div class="dlab"><span>逐轮命中率</span><span>时间 ${tsFmt(s.start)} → ${tsFmt(s.end)}</span>
           <span>命中 ${fmt(s.hit)} / 未命中 ${fmt(s.miss)}</span><span>output ${fmt(s.out)}</span>
-          <span style="color:#2f6fb3">积分 ${s.credit.toFixed(2)}</span>
+          ${showCredit ? `<span style="color:#2f6fb3">积分 ${s.credit.toFixed(2)}</span>` : ''}
           <span style="color:#c0504d">API ${s.cost.toFixed(2)} 元</span></div>
         <div class="roundwrap">${roundChart(s)}</div>
       </td></tr>`;
@@ -1328,6 +1500,7 @@ function renderTable(){
 const pad2 = n => String(n).padStart(2, '0');
 const dstr = dt => `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
 let RANGE = 'month';          // 默认本月
+let SRC = 'all';              // 数据来源：all / wb / dsh
 let CUSTOM = {from: '', to: ''};   // 自定义区间，空值表示该端不限制
 let V = null;                 // 当前视图下的聚合结果
 
@@ -1355,25 +1528,48 @@ function windowRange(){
 function computeView(){
   const w = windowRange();
   const inR = d => d >= w.from && d <= w.to;
-
-  const byDay = D.byDay.filter(x => inR(x.d));
+  const showCredit = SRC !== 'dsh';        // DSH 不产生积分，只看 DSH 时积分相关内容整块隐藏
 
   // 模型级计费属性（不随区间变），会话/模型重算都要用
   const kindOf = {};
   (D.byModel || []).forEach(x => { kindOf[x.model] = x.kind; });
 
-  // 会话按区间内的轮次重算。cost 只累加直连模型——那才是真花出去的钱
+  // 按天骨架：沿用预生成的连续日期，保证区间内没有数据的日子也在 X 轴上
+  const dayMap = {};
+  D.byDay.filter(x => inR(x.d)).forEach(x => {
+    dayMap[x.d] = {d: x.d, prompt: 0, hit: 0, miss: 0, out: 0, credit: 0,
+                   cost: 0, costFull: 0, costDirect: 0, promptCredit: 0, calls: 0};
+  });
+
+  const mm = {};                            // 模型 × 天
   const sessions = [];
   D.sessions.forEach(s => {
+    const src = s.src === 'dsh' ? 'dsh' : 'wb';
+    if (SRC !== 'all' && SRC !== src) return;
     const rs = s.rounds.filter(r => inR(r[6]));
     if (!rs.length) return;
     let hit = 0, miss = 0, out = 0, credit = 0, costDirect = 0;
     rs.forEach(r => {
+      const kind = kindOf[r[7]] || 'credit';
+      const cost = r[5];
       hit += r[1]; miss += r[2]; out += r[3]; credit += r[4];
-      if (kindOf[r[7]] === 'direct') costDirect += r[5];
+      if (kind === 'direct') costDirect += cost;
+
+      const o = dayMap[r[6]];
+      if (o) {
+        o.hit += r[1]; o.miss += r[2]; o.prompt += r[1] + r[2];
+        o.out += r[3]; o.credit += r[4]; o.cost += cost; o.calls += 1;
+        if (kind === 'direct') o.costDirect += cost;
+        if (kind === 'credit') o.promptCredit += r[1] + r[2];
+      }
+      const key = r[7] + '\u0000' + src + '\u0000' + r[6];
+      const md = mm[key] || (mm[key] = {m: r[7], src: src, d: r[6], calls: 0, hit: 0,
+                                        miss: 0, out: 0, credit: 0, cost: 0});
+      md.calls += 1; md.hit += r[1]; md.miss += r[2];
+      md.out += r[3]; md.credit += r[4]; md.cost += cost;
     });
     sessions.push({
-      id: s.id, title: s.title, project: s.project,
+      id: s.id, title: s.title, project: s.project, src: src,
       start: rs[0][0], end: rs[rs.length - 1][0], rounds: rs,
       calls: rs.length, hit: hit, miss: miss, out: out,
       prompt: hit + miss,
@@ -1382,22 +1578,27 @@ function computeView(){
     });
   });
 
-  // 按模型：用 modelDay 重算
-  const mm = {};
-  (D.modelDay || []).forEach(x => {
-    if (!inR(x.d)) return;
-    const o = mm[x.m] || (mm[x.m] = {model: x.m, calls: 0, hit: 0, miss: 0, out: 0, credit: 0, cost: 0});
+  const byDay = Object.keys(dayMap).sort().map(k => dayMap[k]);
+
+  // 按模型：把 模型×来源×天 汇总回「模型 × 来源」
+  const byModelMap = {};
+  Object.keys(mm).forEach(k => {
+    const x = mm[k];
+    const bk = x.m + '\u0000' + x.src;
+    const o = byModelMap[bk] || (byModelMap[bk] = {model: x.m, src: x.src, calls: 0,
+                                                   hit: 0, miss: 0, out: 0, credit: 0, cost: 0});
     o.calls += x.calls; o.hit += x.hit; o.miss += x.miss;
     o.out += x.out; o.credit += x.credit; o.cost += x.cost;
   });
-  const byModel = Object.keys(mm).map(k => {
-    const o = mm[k];
-    return {model: o.model, calls: o.calls, hit: o.hit, miss: o.miss, out: o.out,
-            prompt: o.hit + o.miss, credit: o.credit, cost: o.cost,
+  const byModel = Object.keys(byModelMap).map(k => {
+    const o = byModelMap[k];
+    return {model: o.model, src: o.src, calls: o.calls, hit: o.hit, miss: o.miss,
+            out: o.out, prompt: o.hit + o.miss, credit: o.credit, cost: o.cost,
             kind: kindOf[o.model] || 'credit'};
   }).sort((a, b) => b.prompt - a.prompt);
 
-  const totals = {calls: 0, hit: 0, miss: 0, out: 0, credit: 0, cost: 0, costFull: 0, costDirect: 0, promptCredit: 0};
+  const totals = {calls: 0, hit: 0, miss: 0, out: 0, credit: 0, cost: 0,
+                  costFull: 0, costDirect: 0, promptCredit: 0};
   byDay.forEach(d => {
     totals.calls += d.calls; totals.hit += d.hit; totals.miss += d.miss;
     totals.out += d.out; totals.credit += d.credit;
@@ -1408,6 +1609,7 @@ function computeView(){
   totals.costCredit = Math.max(0, totals.cost - totals.costDirect);
   totals.prompt = totals.hit + totals.miss;
   totals.sessions = sessions.length;
+  totals.showCredit = showCredit;
 
   V = {totals: totals, byDay: byDay, byModel: byModel, sessions: sessions};
 }
@@ -1507,6 +1709,14 @@ function onCustomDateChange(){
 }
 dateFromEl.onchange = onCustomDateChange;
 dateToEl.onchange = onCustomDateChange;
+
+document.querySelectorAll('#srcSeg button').forEach(btn => {
+  btn.onclick = () => {
+    SRC = btn.dataset.s;
+    document.querySelectorAll('#srcSeg button').forEach(b => b.classList.toggle('on', b === btn));
+    renderAll();
+  };
+});
 
 document.querySelectorAll('#rangeSeg button').forEach(btn => {
   btn.onclick = () => {

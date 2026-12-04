@@ -70,18 +70,43 @@ WorkBuddy 每次模型调用都会在本地日志里留下 usage 记录（输入
 
 **精简版提示找不到 Python？** 先重开一次 WorkBuddy（升级后链接可能没重建）；还不行就换免安装版，或到 [python.org/downloads](https://www.python.org/downloads/) 装 3.11+，安装时勾选 “Add python.exe to PATH”。
 
+> 装了 DSH 但没装 WorkBuddy 的话，**DSH 帮不上忙** —— 它自带的是 Node.js（`resources/runtime/bin/node`），不是 Python。这种情况直接用免安装版最省事。
+
 ### 源码版
 
 已经 clone 仓库的话，Windows 双击 `launch.bat`，macOS/Linux 运行 `python3 build_dashboard.py`。
 
 ### macOS / Linux
 
-目前只提供源码包（作者没有 Mac/Linux 设备，未做打包验证）。装好 Python 3.11+ 后：
+**Release 里下载可执行版，不用装 Python。** 按机器选：
+
+| 下载 | 对应机器 |
+|---|---|
+| `...-linux-x86_64.tar.gz` | Linux 桌面（Ubuntu / Debian / Fedora / Arch 都行） |
+| `...-macos-arm64.tar.gz` | Apple Silicon（M1 及以后） |
+| `...-macos-x86_64.tar.gz` | Intel 芯片的 Mac |
+
+```bash
+tar -xzf workbuddy-usage-dashboard-*.tar.gz
+./workbuddy-usage-dashboard
+```
+
+面板生成在当前目录的 `token_dashboard.html`，并自动打开浏览器。想换输出位置：`WBTD_OUT=/某个目录 ./workbuddy-usage-dashboard`。
+
+**macOS 首次运行会被系统拦下**（提示"无法验证开发者"或"已损坏"）。这个包没有代码签名——签名要每年 99 美元的开发者账号，个人工具不值当。放行一次即可：
+
+```bash
+xattr -dr com.apple.quarantine ./workbuddy-usage-dashboard
+```
+
+系统要求：Linux 需 glibc 2.35+（Ubuntu 22.04 / Debian 12 起），macOS 需 12+。
+
+打包版读 `当前目录/archive/` 当归档，源码版读的是 `../archive/`；路径对不上就用 `WBTD_EXTRA_ROOTS` 指过去。
+
+也可以从源码跑（需要 Python 3.11+）：
 
 ```bash
 python3 build_dashboard.py
-open token_dashboard.html          # macOS
-xdg-open token_dashboard.html      # Linux
 ```
 
 ### 命令行
@@ -122,6 +147,20 @@ WBTD_EXTRA_ROOTS="D:\备份\wb日志;E:\另一个位置" python build_dashboard.
 ```
 
 **不修改、不上传任何日志**，只读。
+
+### DeepSeekHarness（DSH）
+
+本机装了 DSH 的话，它的用量会自动并入同一张面板，会话明细里带 `DSH` 标签。
+
+数据来自 `~/.dsh/storages/session_projcache/sessions/session-*.json` —— DSH 的会话投影缓存，未压缩，直接读。没有这个目录就跳过，不影响 WorkBuddy 部分。
+
+三点要知道：
+
+- **只有会话级累计。** 缓存里是 `tokenUsage.totals` 一个总数，没有逐轮记录。所以 DSH 会话在明细表里固定显示 1 轮，点开看不到逐轮曲线。
+- **模型取最后一次。** 一个会话里换过模型，全部 token 都会算到最后一个模型头上。
+- **按直连计费。** DSH 走 DeepSeek 官方账号按 token 实付，不涉及 WorkBuddy 积分，所以归入「直连」，金额按 `pricing.toml` 里的 DeepSeek 价格估算。
+
+原始记录 `session.v4.jsonl.zstd` 是 zstd 压缩的，Python 3.13 标准库解不了（3.14 才有 `compression.zstd`），所以没碰它——缓存里已经有同样的数字。
 
 ## 数字对不上怎么办
 
@@ -306,8 +345,11 @@ update_prices.py     价格体检：提示哪条该复查了（不联网）
 api_cost.py          命令行版：只在终端打印花费明细
 launcher.py          刷新 + 打开浏览器（被 launch.bat 调用）
 launch.bat           Windows 双击入口
+wb_entry.py          打包产物入口（Linux / macOS，由 build.spec 使用）
+build.spec           PyInstaller 配置：单文件可执行程序
 make_icon.py         生成图标（可选）
 docs/                README 用的截图
+.github/workflows/   自动构建 Linux / macOS 发行包
 ../archive/          历史会话日志归档（不在仓库内，见「数据从哪来」）
 ```
 
