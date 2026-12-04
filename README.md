@@ -55,18 +55,22 @@ WorkBuddy 每次模型调用都会在本地日志里留下 usage 记录（输入
 
 ## 快速开始
 
-### Windows 免安装版（不想装 Python 就用这个）
+### Windows：两个版本，按需选
 
-下载 `workbuddy-usage-dashboard-v1.0.0-win64.zip`，解压到任意目录，双击 **`启动.bat`**。
+| 版本 | 需要 Python | 大小 | 说明 |
+|---|---|---|---|
+| **免安装版** | 不需要 | 10.5 MB | 自带 Python 3.13 运行时，解压后双击 `启动.bat` |
+| **精简版** | 3.11+ | 44 KB | 只有脚本，用你电脑上已有的 Python |
 
-包里自带 Python 3.13 运行时，不需要安装任何东西。刷新数据就再双击一次；卸载等于删掉文件夹。首次运行会扫描日志并自动打开浏览器。
+**如果你装了 WorkBuddy，直接用精简版就行**——WorkBuddy 自带 Python，启动器会自动找到它，什么都不用配。
 
-### Windows 源码版（已有 Python 3.11+）
+精简版找 Python 的顺序：WorkBuddy 自带的 → 系统 PATH 里的 → 都没有则提示去哪下载。注意 Windows 自带的 `WindowsApps\python.exe` 是应用商店占位程序，`where python` 能查到但跑不起来，所以启动器会实际执行一次 `import tomllib` 验证，不会误判。
 
-1. 把整个目录放到任意位置
-2. 双击 `launch.bat`
+**电脑上没有 Python？** 装 WorkBuddy 客户端（自带），或到 [python.org/downloads](https://www.python.org/downloads/) 下载 3.11+，安装时勾选 “Add python.exe to PATH”。
 
-它会自动找到 WorkBuddy 自带的 Python，重新扫描日志、生成 `token_dashboard.html` 并打开浏览器。想再刷新数据，再双击一次即可。
+### 源码版
+
+已经 clone 仓库的话，Windows 双击 `launch.bat`，macOS/Linux 运行 `python3 build_dashboard.py`。
 
 ### macOS / Linux
 
