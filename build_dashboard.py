@@ -501,6 +501,49 @@ def collect_dsh_sessions():
     return out
 
 
+def _attr(text):
+    """转义进 HTML 属性；换行写成 &#10;，浏览器才会在 title 里分行显示。"""
+    out = (str(text).replace("&", "&amp;")
+                    .replace("<", "&lt;")
+                    .replace(">", "&gt;")
+                    .replace('"', "&quot;"))
+    return out.replace("\n", "&#10;")
+
+
+def unpriced_badge(pf):
+    """右上角「N 次调用未定价」红标。悬停给出原因和处理办法。
+
+    这些调用的 token 照算，只是金额算不出来——宁可空着也不猜，
+    所以它们不进「API 消费」。不说清楚的话，用户只会看到金额偏小却不知道为什么。
+    """
+    n = pf.get("unpricedCalls") or 0
+    if not n:
+        return ""
+    models = pf.get("unpricedModels") or []
+    shown = "、".join(models[:5]) + ("…" if len(models) > 5 else "")
+    tokens = pf.get("unpricedTokens") or 0
+
+    lines = [
+        "为什么会有这个提示",
+        "这 %d 次调用用到的模型，在 pricing.toml 里没有匹配到价格。" % n,
+        "token 照常统计，但金额算不出来——宁可空着也不猜，",
+        "所以它们没有算进「API 消费」，金额会偏小。",
+        "",
+        "涉及的模型：" + (shown or "（未记录）"),
+        "未计价 token：%s" % format(tokens, ","),
+        "",
+        "怎么解决",
+        "1. 打开同目录的 pricing.toml，在末尾加一段 [models.\"自定义键名\"]",
+        "2. match 写模型名或通配（如 [\"*deepseek*v4*\"]），从上往下先命中先用",
+        "3. 填 cache_hit / input / output 三个单价（元/百万 token）",
+        "4. updated 写当天日期，保存后重新运行本工具",
+        "",
+        "查不到准确单价就先填 0：金额仍然偏低，但至少不会漏掉这些调用。",
+    ]
+    return ('<span class="pn-warn" title="%s">⚠ %d 次调用未定价</span>'
+            % (_attr("\n".join(lines)), n))
+
+
 def main():
     files, archived_paths = collect_log_files()
     # 没有 WorkBuddy 日志不代表没数据——用户可能只装了 DeepSeekHarness。
@@ -777,12 +820,11 @@ def main():
         bits.append("价格表未标注日期")
     if pf["usdCnyDate"]:
         bits.append("汇率 %.2f（%s）" % (pf["usdCny"], pf["usdCnyDate"]))
-    if pf["unpricedCalls"]:
-        bits.append("⚠ %d 次调用未定价" % pf["unpricedCalls"])
     pricing_note = " · ".join(bits)
     html = (TEMPLATE.replace("__DATA__", payload)
                     .replace("__STAMP__", data["generatedAt"])
-                    .replace("__PRICING__", pricing_note))
+                    .replace("__PRICING__", pricing_note)
+                    .replace("__PRICEWARN__", unpriced_badge(pf)))
 
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(html)
@@ -850,6 +892,11 @@ TEMPLATE = r"""<!DOCTYPE html>
   header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:22px}
   h1{font-size:20px;font-weight:650;margin:0;letter-spacing:.2px}
   .stamp{color:var(--sub);font-size:12.5px}
+  /* 未定价提示：从 .stamp 里独立出来，不受那行 opacity 影响，红得更明显 */
+  .pn-warn{display:inline-block;margin-left:8px;font-size:11.5px;font-weight:600;
+    color:#c0392b;background:#fdecea;border:1px solid #f3c4bf;border-radius:20px;
+    padding:1px 8px;cursor:help;vertical-align:middle;line-height:1.7}
+  .pn-warn:hover{background:#fbdcd8;border-color:#e9a9a2}
   .toolbar{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
   .seg{display:inline-flex;background:#eef1f4;border-radius:8px;padding:2px;gap:2px}
   .seg button{border:0;background:transparent;padding:5px 12px;font-size:12.5px;color:#5b6470;
@@ -869,6 +916,8 @@ TEMPLATE = r"""<!DOCTYPE html>
   .daterange input:focus{outline:none;border-color:var(--accent)}
   .daterange .tilde{color:var(--sub);font-size:12px;user-select:none}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:12px;margin-bottom:26px}
+  /* 只看 DSH 时只有 4 张卡：宽屏排满一行，窄屏再退回 2×2（断点见底部媒体查询） */
+  .kpis.four{grid-template-columns:repeat(4,minmax(0,1fr))}
   .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
   .kpi .lab{color:var(--sub);font-size:12.5px;margin-bottom:6px}
   .kpi .val{font-size:24px;font-weight:650;letter-spacing:-.2px;font-variant-numeric:tabular-nums}
@@ -896,10 +945,9 @@ TEMPLATE = r"""<!DOCTYPE html>
   /* 固定布局：表头与单元格同宽，右边界严格对齐 */
   table.fixed{table-layout:fixed}
   table.fixed th,table.fixed td{overflow:hidden;text-overflow:ellipsis}
-  /* 来源色条：绿=WorkBuddy，蓝=DSH */
+  /* 来源：左侧色条 + 行底色，绿=WorkBuddy，蓝=DSH */
   td.src-wb{box-shadow:inset 3px 0 0 #2b8a6f}
   td.src-dsh{box-shadow:inset 3px 0 0 #2f6fb3}
-  tr.row-dsh td{background:#f6f9fd}
   /* 会话表分页 */
   .pager{display:flex;align-items:center;gap:14px;flex-wrap:wrap;
     margin:0 0 10px;font-size:12.5px;color:var(--sub)}
@@ -922,6 +970,11 @@ TEMPLATE = r"""<!DOCTYPE html>
   th.ctr.desc::before{content:"↓";position:absolute;left:4px;color:var(--accent)}
   tr.row{cursor:pointer}
   tr.row:hover td{background:#fafbfc}
+  /* 来源底色：必须写在 hover 之后，悬停时保持同色系，不退回中性灰 */
+  tr.row-wb td,tr.mrow-wb td{background:#fafdfb}
+  tr.row-dsh td,tr.mrow-dsh td{background:#f9fcfe}
+  tr.row-wb:hover td{background:#f3fbf6}
+  tr.row-dsh:hover td{background:#f2faff}
   /* 命中率：小圆环 + 百分比，由单元格 text-align 居中，表头随之对齐 */
   td.ctr{text-align:center}
   .rate{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
@@ -972,6 +1025,10 @@ TEMPLATE = r"""<!DOCTYPE html>
     .kpis{grid-template-columns:repeat(2,1fr)}
     th,td{padding:6px 5px;font-size:12px}
   }
+  /* 4 张卡时，宽度不够排一行就退成 2×2；这条放在 640 断点之后才生效 */
+  @media (max-width:700px){
+    .kpis.four{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
 </style>
 </head>
 <body>
@@ -979,7 +1036,7 @@ TEMPLATE = r"""<!DOCTYPE html>
   <header>
     <h1>白饭账本</h1>
     <div class="stamp">谁在吃白饭 · 数据快照 __STAMP__ · 本地会话日志统计<span id="arcHint"></span><br>
-      <span style="font-size:11.5px;opacity:.75">重新运行本工具即可更新快照 · __PRICING__</span></div>
+      <span style="font-size:11.5px;opacity:.75">重新运行本工具即可更新快照 · __PRICING__</span>__PRICEWARN__</div>
   </header>
 
   <div class="toolbar">
@@ -1034,13 +1091,13 @@ TEMPLATE = r"""<!DOCTYPE html>
 
   <section id="modelSection">
     <h2>按模型</h2>
-    <p class="hint">同一模型被两个工具用过时会拆成两行，左侧色条区分来源。</p>
+    <p class="hint">同一模型被两个工具用过时会拆成两行，左侧色条和行底色区分来源（绿=WorkBuddy，蓝=DSH）。</p>
     <div id="modelList"></div>
   </section>
 
   <section id="sessSection">
     <h2>会话明细</h2>
-    <p class="hint">点击任意一行查看该会话逐轮命中率曲线。表头可排序。</p>
+    <p class="hint">点击任意一行查看该会话逐轮命中率曲线。表头可排序。左侧绿条绿底是 WorkBuddy，蓝条蓝底是 DSH。</p>
     <div id="sessTable"></div>
   </section>
 
@@ -1063,7 +1120,7 @@ TEMPLATE = r"""<!DOCTYPE html>
       <b>「积分」在本页面只指 WorkBuddy 积分</b>，别把 <code>credit_price_cny = 0.05</code> 当成厂商积分的汇率，也别当成你买积分的实际成本——那是抵扣价。腾讯云 Token Plan 的积分是另一套体系，两者基础定价相近但互不相通。</p>
       <p><b>积分怎么来的</b>：本地日志里每条模型回复都带一个 <code>credit</code> 字段，这里把它逐条累加，所以能拆到天、到会话、到模型。因计费规则可能调整，<b>官方数字以 WorkBuddy 官网为准</b>：应用内点左下角头像 → 设置 → 套餐与积分；或到官网右上角头像 → 个人中心 → 套餐与用量 → 积分消耗明细。</p>
       <p><b>积分和命中率的关系</b>：命中缓存的 token 单价低，未命中的按全价。所以「每百万 token 积分」这条线往上走，通常意味着那段时间新开会话多、或每轮灌入了大量新内容。</p>
-      <p style="margin-top:10px">数据来自 <code>~/.workbuddy/projects/&lt;项目&gt;/&lt;会话&gt;.jsonl</code> 中每条回复的 usage 字段；已归档的会话会从 <code>archive/</code> 目录一并读取（同一会话只计一次，不重复累加）。本机装了 DeepSeekHarness 的话，它的会话缓存 <code>~/.dsh/storages/session_projcache/sessions/*.json</code> 也会并入，明细里标 <span class="tag tg-d">DSH</span>，按直连计费；DSH 只有会话级累计，没有逐轮数据。要更新快照，重跑 <code>build_dashboard.py</code>（或双击 <code>launch.bat</code>）。</p>
+      <p style="margin-top:10px">数据来自 <code>~/.workbuddy/projects/&lt;项目&gt;/&lt;会话&gt;.jsonl</code> 中每条回复的 usage 字段；已归档的会话会从 <code>archive/</code> 目录一并读取（同一会话只计一次，不重复累加）。本机装了 DeepSeekHarness 的话，它的会话缓存 <code>~/.dsh/storages/session_projcache/sessions/*.json</code> 也会并入，明细里是蓝条蓝底那一行，按直连计费；DSH 只有会话级累计，没有逐轮数据。要更新快照，重跑 <code>build_dashboard.py</code>（或双击 <code>launch.bat</code>）。</p>
     </div>
   </section>
 </div>
@@ -1184,8 +1241,8 @@ function renderKpis(){
       <div class="val" ${i.color?`style="color:${i.color}"`:''}>${i.val}${i.unit?`<small>${i.unit}</small>`:''}</div>
       <div class="note">${i.note}</div>
     </div>`).join('');
-  // 4 张卡（只看 DSH）时按 2×2 排，否则 auto-fit 会排成 3+1，右边空一大块
-  kpis.style.gridTemplateColumns = items.length === 4 ? 'repeat(2, 1fr)' : '';
+  // 4 张卡（只看 DSH）时打上 four 标记：宽屏排一行，窄屏由媒体查询退回 2×2
+  kpis.classList.toggle('four', items.length === 4);
 }
 
 /* ---------- 按天图 ---------- */
@@ -1400,7 +1457,7 @@ function drawModels(){
         const aw = Math.max(2, 100 * m.cost / maxCostD);
         cell = `<div class="credrow"><div class="cbar api"><span style="width:${aw.toFixed(1)}%"></span></div><b class="api">${m.cost.toFixed(2)}</b></div>`;
       }
-      return `<tr><td class="l mono ${srcCls(m.src)}">${esc(m.model)}</td>
+      return `<tr class="${m.src === 'dsh' ? 'mrow-dsh' : 'mrow-wb'}"><td class="l mono ${srcCls(m.src)}">${esc(m.model)}</td>
         <td class="ctr">${kindTag(m.kind)}</td>
         <td>${m.calls.toLocaleString()}</td>
         <td>${fmt(m.prompt)}</td>
@@ -1522,9 +1579,9 @@ function renderTable(){
 
   view.forEach(s => {
     const r = s.prompt ? 100 * s.hit / s.prompt : 0;
-    html += `<tr class="row${s.src === 'dsh' ? ' row-dsh' : ''}" data-id="${s.id}">
+    html += `<tr class="row ${s.src === 'dsh' ? 'row-dsh' : 'row-wb'}" data-id="${s.id}">
       <td class="l ${srcCls(s.src)}"><div class="t1" title="${esc(s.title)}">${esc(s.title)}</div>
-        <div class="t2">${s.src === 'dsh' ? '<span class="tag tg-d" style="margin-right:5px">DSH</span>' : ''}${esc(s.project)} · <span class="mono">${s.id}</span></div></td>
+        <div class="t2">${esc(s.project)} · <span class="mono">${s.id}</span></div></td>
       <td class="l" style="color:#6b7280" title="${tsFmt(s.start)}">${tsShort(s.start)}</td>
       <td class="l" style="color:#6b7280" title="${tsFmt(s.end)}">${tsShort(s.end)}</td>
       <td>${s.calls.toLocaleString()}</td>

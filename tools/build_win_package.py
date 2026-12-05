@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""打 Windows 的两个 zip：免安装版（内置 Python）和精简版（用系统 Python）。
+"""打 Windows 的两个 zip：完整版（内置 Python）和轻量版（用机器上已有的 Python）。
 
 本地用法：
     python tools/build_win_package.py --version v1.0.0 --out releases
@@ -8,6 +8,7 @@ CI 里直接调用同一个脚本，保证本地和 Actions 产出的包一模�
 嵌入式运行时的 zip 会缓存在 .cache/ 下，重复构建不再下载。
 """
 import argparse
+import io
 import os
 import shutil
 import sys
@@ -41,118 +42,36 @@ COMMON = [
     "LICENSE",
 ]
 
-# 启动器：GBK 编码 + 英文注释，中文只放在 echo 里。
-# UTF-8 的 bat 里写中文注释会被 cmd 解析错位，这点踩过坑。
-LAUNCHER = r'''@echo off
-setlocal
-cd /d "%~dp0"
+# 启动脚本与使用说明放在 packaging/win/<变体>/ 下，构建时按 GBK 写进包里。
+# 以前是内联在这个文件里的三引号字符串，改一个 echo 都得动 Python 源码，
+# 而且 UTF-8 的 bat 里写中文注释会被 cmd 解析错位，容易踩坑。
+LAUNCHER_DIR = os.path.join(ROOT, "packaging", "win")
 
-set "PY="
-rem 1) Python bundled with WorkBuddy (present if WorkBuddy is installed).
-rem    After a WorkBuddy upgrade the old version folder may be removed and the
-rem    link under ~/.workbuddy/binaries may go stale, so verify by executing.
-for /d %%d in ("%USERPROFILE%\.workbuddy\binaries\python\versions\*") do (
-    if exist "%%~d\python.exe" (
-        "%%~d\python.exe" -c "import tomllib" >nul 2>nul
-        if not errorlevel 1 set "PY=%%~d\python.exe"
-    )
-)
-rem 2) python on PATH. Windows ships a Store stub named python.exe that can be
-rem    found by "where" but cannot run, so actually execute a test instead.
-if not defined PY (
-    python -c "import tomllib" >nul 2>nul
-    if not errorlevel 1 set "PY=python"
-)
-rem 3) nothing usable -> print guidance
-if not defined PY (
-    echo.
-    echo   [没有找到可用的 Python]
-    echo.
-    echo   这个精简版需要 Python 3.11 或更高版本才能运行。
-    echo.
-    echo   三种办法，任选一种：
-    echo     1. 装 WorkBuddy 客户端 - 它自带 Python，装完这里就能直接用
-    echo        如果刚更新过 WorkBuddy，先重开一次客户端再试
-    echo     2. 到 https://www.python.org/downloads/ 下载 3.11 或更高版本
-    echo        安装时务必勾选 "Add python.exe to PATH"
-    echo     3. 改用免安装版（win64 那个 zip），里面已经带了 Python
-    echo.
-    echo   注意：DeepSeekHarness 自带的是 Node.js，不是 Python，
-    echo         去它目录里找不到能用的解释器。
-    echo.
-    pause
-    exit /b 1
-)
 
-echo 正在生成面板，请稍候...
-"%PY%" "launcher.py"
-if errorlevel 1 (
-    echo.
-    echo   运行出错了，请把上面的信息截图反馈。
-    pause
-)
-endlocal
-'''
+def copy_launcher(dest_dir, variant):
+    """把某个变体的启动脚本 + 使用说明写进包里。
 
-# 免安装版专用：直接用包里的 python，不再探测系统
-LAUNCHER_BUNDLED = r'''@echo off
-setlocal
-cd /d "%~dp0"
-"%~dp0python\python.exe" "%~dp0launcher.py"
-if errorlevel 1 (
-    echo.
-    echo   运行出错了，请把上面的信息截图反馈。
-    pause
-)
-endlocal
-'''
+    .bat 必须转成 GBK：cmd 按系统 ANSI 码页解析批处理，UTF-8 的中文 echo
+    会变成乱码。.txt 用 UTF-8 BOM，记事本双击打开才不会乱码。
+    """
+    src_dir = os.path.join(LAUNCHER_DIR, variant)
+    if not os.path.isdir(src_dir):
+        raise SystemExit("缺少启动脚本目录: %s" % src_dir)
 
-TXT_BUNDLED = """Token 用量面板 · 免安装版
-================================
-
-1. 双击「启动.bat」
-2. 等几秒，浏览器会自动打开面板
-3. 想刷新数据，再双击一次
-
-包里带了 Python 运行时，不需要安装任何东西。
-卸载等于删掉这个文件夹。
-
-------------------------
-它读什么、写什么
-------------------------
-数据来自 WorkBuddy 的本地会话日志（~/.workbuddy/projects）
-和 DeepSeekHarness 的会话缓存（~/.dsh）。装了哪个就读哪个，
-两个都装就一起统计，一个都没有会给出提示。
-
-本工具只读日志，不修改、不联网、不上传任何内容。
-"""
-
-TXT_SLIM = """Token 用量面板 · 精简版
-================================
-
-这个版本不带 Python，需要你电脑上已经有 Python 3.11+。
-如果你装过 WorkBuddy，它自带 Python，直接双击「启动.bat」就能用。
-
-1. 双击「启动.bat」
-2. 等几秒，浏览器会自动打开面板
-3. 想刷新数据，再双击一次
-
-如果提示找不到 Python：
-  - 装 WorkBuddy 客户端（自带 Python），或
-  - 到 https://www.python.org/downloads/ 下载 3.11+
-    安装时勾选 "Add python.exe to PATH"
-  - 或者改用免安装版（win64 那个 zip），里面带了 Python
-
-注意：DeepSeekHarness 自带的是 Node.js，不是 Python。
-
-------------------------
-它读什么、写什么
-------------------------
-数据来自 WorkBuddy 的本地会话日志（~/.workbuddy/projects）
-和 DeepSeekHarness 的会话缓存（~/.dsh）。装了哪个就读哪个。
-
-本工具只读日志，不修改、不联网、不上传任何内容。
-"""
+    n = 0
+    for name in sorted(os.listdir(src_dir)):
+        src = os.path.join(src_dir, name)
+        if not os.path.isfile(src):
+            continue
+        if name.lower().endswith(".bat"):
+            text = io.open(src, encoding="utf-8").read().replace("\r\n", "\n")
+            write(os.path.join(dest_dir, name), text, encoding="gbk")
+        else:
+            text = io.open(src, encoding="utf-8").read().replace("\r\n", "\n")
+            write(os.path.join(dest_dir, name), text, encoding="utf-8-sig")
+        n += 1
+    if not n:
+        raise SystemExit("启动脚本目录是空的: %s" % src_dir)
 
 
 def fetch_runtime(cache_dir):
@@ -200,8 +119,8 @@ def zip_dir(src_dir, out_path):
 
 
 def build_bundled(version, out_dir, cache_dir, build_root):
-    """免安装版：脚本 + 嵌入式 Python。"""
-    name = "who-ate-my-rice-%s-win64" % version
+    """完整版：脚本 + 嵌入式 Python。"""
+    name = "who-ate-my-rice-%s-full" % version
     work = os.path.join(build_root, name)
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(os.path.join(work, "python"), exist_ok=True)
@@ -210,32 +129,28 @@ def build_bundled(version, out_dir, cache_dir, build_root):
         z.extractall(os.path.join(work, "python"))
 
     copy_common(work)
-    write(os.path.join(work, "启动.bat"), LAUNCHER_BUNDLED, encoding="gbk")
-    write(os.path.join(work, "使用说明.txt"), TXT_BUNDLED, encoding="utf-8-sig")
+    copy_launcher(work, "bundled")
 
     out = os.path.join(out_dir, name + ".zip")
     n = zip_dir(work, out)
-    print("免安装版: %s（%d 个文件，%.1f MB）" % (os.path.basename(out), n,
+    print("完整版: %s（%d 个文件，%.1f MB）" % (os.path.basename(out), n,
                                               os.path.getsize(out) / 1024 / 1024))
     return out
 
 
 def build_slim(version, out_dir, build_root):
-    """精简版：只有脚本，靠系统或 WorkBuddy 自带的 Python。"""
-    name = "who-ate-my-rice-%s-slim" % version
+    """轻量版：只有脚本，用 WorkBuddy / DSH 自带或系统里的 Python。"""
+    name = "who-ate-my-rice-%s-lite" % version
     work = os.path.join(build_root, name)
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work, exist_ok=True)
 
     copy_common(work)
-    # 两个名字指向同一份内容，中文系统用前者，英文系统或命令行用后者
-    for bat in ("启动.bat", "start.bat"):
-        write(os.path.join(work, bat), LAUNCHER, encoding="gbk")
-    write(os.path.join(work, "使用说明.txt"), TXT_SLIM, encoding="utf-8-sig")
+    copy_launcher(work, "slim")
 
     out = os.path.join(out_dir, name + ".zip")
     n = zip_dir(work, out)
-    print("精简版: %s（%d 个文件，%.1f KB）" % (os.path.basename(out), n,
+    print("轻量版: %s（%d 个文件，%.1f KB）" % (os.path.basename(out), n,
                                             os.path.getsize(out) / 1024))
     return out
 

@@ -25,7 +25,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: 打包（免安装版 + 精简版）
+      - name: 打包（完整版 + 轻量版）
         shell: bash
         run: |
           VER="${GITHUB_REF_NAME:-v0.0.0-dev}"
@@ -34,8 +34,8 @@ jobs:
       - name: 冒烟测试（解压后内置运行时可用）
         shell: pwsh
         run: |
-          $zip = Get-ChildItem dist -Filter "*-win64.zip" | Select-Object -First 1
-          if (-not $zip) { throw "没有找到免安装版 zip" }
+          $zip = Get-ChildItem dist -Filter "*-full.zip" | Select-Object -First 1
+          if (-not $zip) { throw "没有找到完整版 zip" }
           Expand-Archive -Path $zip.FullName -DestinationPath smoke -Force
           $dir = Get-ChildItem smoke -Directory | Select-Object -First 1
           $py = Join-Path $dir.FullName "python\python.exe"
@@ -149,7 +149,8 @@ jobs:
   # ---------- 汇总挂到 Release ----------
   publish:
     name: publish
-    if: startsWith(github.ref, 'refs/tags/')
+    # always()：unix 矩阵里某个 runner 挂了也别把 Windows 包一起卡住
+    if: always() && startsWith(github.ref, 'refs/tags/')
     needs: [windows, unix]
     runs-on: ubuntu-latest
     steps:
@@ -162,6 +163,16 @@ jobs:
           mkdir -p release
           find assets -type f \( -name '*.zip' -o -name '*.tar.gz' \) -exec cp {} release/ \;
           ls -lh release
+          # 一个 Windows 包都没有就别发，免得发出个空 Release
+          test -n "$(ls release/*.zip 2>/dev/null)" || { echo "没有 Windows 产物，终止发布"; exit 1; }
+
+      # 重发同一个版本号时，先删掉同名旧 Release，
+      # 否则旧资产（旧仓库名、旧包结构）会一直挂在页面上。
+      # 只删 Release，tag 留着——它是本次构建的触发源。
+      - name: 删掉同名旧 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release delete "${GITHUB_REF_NAME}" --yes || true
 
       - uses: softprops/action-gh-release@v2
         with:

@@ -2,6 +2,9 @@
 token_dashboard.html
 _last_run.log
 
+# 打包缓存（内嵌 Python 的下载与解包目录）
+.cache/
+
 # Python
 __pycache__/
 *.py[cod]
@@ -18,7 +21,3 @@ desktop.ini
 
 # 防御性：工作区根若与仓库根重合，避免记忆入库
 .workbuddy/
-
-# 图标候选与生成素材，不入库
-icons-preview/
-icon.old.ico

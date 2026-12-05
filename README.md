@@ -14,27 +14,30 @@
 
 ## 它解决什么问题
 
-WorkBuddy 每次模型调用都会在本地日志里留下 usage 记录（输入、缓存命中、输出、积分）。这些数据散在几十个 `.jsonl` 文件里，官方界面只给你一个累计积分数字，看不到：
+WorkBuddy 和 DSH 每次模型调用都会在本地日志里留下用量记录（输入、缓存命中、输出、扣了多少积分或花了多少钱）。这些数据散在几十个文件里，两个工具自己的界面都只给你一个总数，看不到：
 
 - 哪些会话最烧 token
 - 缓存命中率到底多少、哪几天掉下来了
-- 积分花在哪个模型上
-- 如果改走 API 直连，这些用量值多少钱
+- 用量集中在哪个模型上
+- WorkBuddy：这些积分如果改走 API 直连，值多少钱
+- DSH：按 token 实付的钱，拆到天、拆到模型、拆到会话是多少
 
 这个工具把这些都算出来，生成一个**单文件 HTML**，双击就能看，不联网、不上传任何数据。
+
+> 只装其中一个也完全能用：只装 WorkBuddy，面板就只有 WorkBuddy 的数据；只装 DSH 同理，积分相关的卡片会自动隐去。两个都装就合并成一张表，按来源分开着色。
 
 ## 功能
 
 **顶部概览卡**
 
-| 卡片 | 含义 |
-|---|---|
-| 积分消耗 | 走 WorkBuddy 套餐扣的积分（只看 DSH 时不显示） |
-| 直连花费 | 直连 API 实付的钱（元），按 `pricing.toml` 估算 |
-| 积分性价比线 | 每千积分等价多少钱，买积分低于此价才划算（只看 DSH 时不显示） |
-| 缓存命中率 | 命中 input ÷ 总 input |
-| input | 总输入量（M） |
-| 模型调用 | 调用次数 / 会话数 |
+| 卡片          | 含义                                 |
+| ----------- | ---------------------------------- |
+| 积分消耗        | 走 WorkBuddy 套餐扣的积分（只看 DSH 时不显示）    |
+| 直连花费        | 直连 API 实付的钱（元），按 `pricing.toml` 估算 |
+| 积分性价比线      | 每千积分等价多少钱，买积分低于此价才划算（只看 DSH 时不显示）  |
+| 缓存命中率       | 命中 input ÷ 总 input                 |
+| input token | 总输入量（M），附未命中与 output               |
+| 月消耗预测       | 把区间内的日均用量放大到 30 天（积分或元）            |
 
 两个工具都有数据时是 6 张，只看 DSH 时是 4 张。
 
@@ -55,7 +58,7 @@ WorkBuddy 每次模型调用都会在本地日志里留下 usage 记录（输入
 
 只看 DSH 时，积分相关的卡片、图表和表格列会整块隐藏：DSH 走 DeepSeek 官方账号按 token 实付，不产生 WorkBuddy 积分，那几项对它没有意义。
 
-明细表和按模型表最左侧有来源色条：**绿色 = WorkBuddy，蓝色 = DSH**。同一个模型被两个工具用过时会拆成两行，不会混在一起。
+明细表和按模型表用左侧色条 + 行底色区分来源：**绿色 = WorkBuddy，蓝色 = DSH**（底色刻意很淡，不抢内容）。同一个模型被两个工具用过时会拆成两行，不会混在一起。
 
 **时间筛选**
 
@@ -63,28 +66,66 @@ WorkBuddy 每次模型调用都会在本地日志里留下 usage 记录（输入
 
 **数据自检**
 
-页面底部自动核对扫描范围：列出每个扫描根、检测未统计的日志文件与重复副本，并用 WorkBuddy 自己的数据库交叉验证会话是否齐全。数字不对时先看这里。
+页面底部自动核对扫描范围：列出每个扫描根、检测未统计的日志文件与重复副本，并用 WorkBuddy 自己的数据库交叉验证会话是否齐全（只装 DSH 时这一步自动跳过）。数字不对时先看这里。
 
 ## 快速开始
 
 ### Windows：两个版本
 
-如果你装了 WorkBuddy，它自带 Python，**精简版是默认选择**——44 KB，下载快。
+装了 WorkBuddy 或 DeepSeekHarness 任意一个，**轻量版是默认选择**——不到 90 KB，下载快。
 
-只装 DSH 的话不适用：DSH 自带的是 Node.js，没有 Python，直接用免安装版。
+| 版本                        | 大小      | 适合谁                                           |
+| ------------------------- | ------- | --------------------------------------------- |
+| **轻量版**（装了 WB 或 DSH 就用这个） | 83 KB   | 启动器自动找 WorkBuddy / DeepSeekHarness 自带的 Python |
+| **完整版**（兜底）              | 10.5 MB | 自带 3.13 运行时，双击就跑，不依赖任何环境                      |
 
-| 版本 | 大小 | 适合谁 |
-|---|---|---|
-| **精简版**（装了 WorkBuddy 就用这个） | 44 KB | 启动器会自动找到 WorkBuddy 自带的 Python |
-| **免安装版**（兜底） | 10.5 MB | 自带 3.13 运行时，双击就跑，不依赖任何环境 |
+两者功能完全一样，区别只在 Python 从哪来：**轻量版**用你机器上已有的那份（WorkBuddy / DSH 自带，或系统装的），**完整版**自带一份，跟机器上装没装无关。
 
-两者功能完全一样，区别只在 Python 从哪来。
+拿不准选哪个：**装了 WorkBuddy 或 DSH 就先用轻量版**（83 KB，几秒下完）；跑不起来、或者两个都没装，换完整版，一定能用。
 
-精简版找 Python 的顺序：WorkBuddy 自带的 → 系统 PATH 里的 → 都没有则提示去哪下载。注意 Windows 自带的 `WindowsApps\python.exe` 是应用商店占位程序，`where python` 能查到但跑不起来，所以启动器会实际执行一次 `import tomllib` 验证，不会误判。
+### 解压后怎么开始
 
-**精简版提示找不到 Python？** 先重开一次 WorkBuddy（升级后链接可能没重建）；还不行就换免安装版，或到 [python.org/downloads](https://www.python.org/downloads/) 装 3.11+，安装时勾选 “Add python.exe to PATH”。
+解压出来的文件夹里文件不少，认准前两个就行：
 
-> 装了 DSH 但没装 WorkBuddy 的话，**DSH 帮不上忙** —— 它自带的是 Node.js（`resources/runtime/bin/node`），不是 Python。这种情况直接用免安装版最省事。
+| 文件 | 干什么 |
+|---|---|
+| `0-使用说明.txt` | 看不明白时先翻它 |
+| `1-双击启动.bat` | **入口**。双击，等几秒，浏览器会打开面板 |
+| `2-创建桌面快捷方式.bat` | 双击一次，桌面上出现「白饭账本」，以后直接点它 |
+| `.py` 那些 | 程序本体，双击没反应是正常的，别管它们 |
+
+**推荐用法**：先双击 `1` 跑通，再双击 `2` 在桌面放个图标。之后每天点桌面那个就行，不用再进文件夹。
+
+快捷方式只能由第 2 步现场生成——Windows 的 `.lnk` 里存的是绝对路径，解压到哪个目录事先不知道，提前做好换个位置就失效。所以第 2 步是在你的机器上按当前实际位置生成，指哪打哪。
+
+文件夹以后挪了地方，桌面图标会失效，回到新位置重新双击一次 `2` 即可。
+
+
+### 轻量版用的是哪个 Python
+
+按下面的顺序找，每一级都实际跑一次 `import tomllib` 验证，不只看文件在不在：
+
+1. 包内自带的 `python\`（完整版才有）
+2. **WorkBuddy 自带的**：先读 `~\.workbuddy\binaries\python\versions\current`（一个记录当前版本号的文本文件），再按版本号从新到旧兜底
+3. **DeepSeekHarness 已复制出来的运行时**：`~\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`（DSH 0.2.2 实测 Python 3.12.14；设了 `DSH_HOME` 则跟着走）
+4. **DSH 安装目录里的原始运行时**：从注册表卸载项取 `InstallLocation`，再看 `<安装目录>\resources\runtime\primary-runtime\dependencies\python`——这是 DSH 还没把运行时复制出来时的兜底
+5. 系统 `PATH` 里的 `python`
+6. 任意一个能跑起来的 `python`：只用来启动 `launcher.py`，由它再按上面顺序重新解析
+
+为什么要实跑验证：Windows 的 `WindowsApps\python.exe` 是应用商店占位程序，`where python` 能查到却跑不起来；WorkBuddy 升级后旧版本目录、DSH 升级后旧运行时树也都可能留着半截。
+
+### 升级 / 卸载会影响吗
+
+| 情况                      | 结果                                                         |
+| ----------------------- | ---------------------------------------------------------- |
+| WorkBuddy 升级            | `current` 指向新版本，旧目录被删也不影响；每次启动都重新探测，升级后重开一次客户端即可           |
+| WorkBuddy 卸载            | `~\.workbuddy` 被清掉就自动落到 DSH；只留空壳也会被验证挡掉                    |
+| DSH 升级                  | 运行时树会按新的 `runtime.json` 重新复制，路径不变；复制期间旧树仍可用                |
+| DSH 卸载                  | 官方卸载**保留** `~\.dsh`，所以那份 Python 还在，白饭账本照常能跑（只是不再随 DSH 更新）  |
+| 两个都卸了                   | 只要没手动清 `~\.dsh`，仍能找到那份 Python；清掉后才需要系统 Python 或完整版        |
+| 只装 DSH 且从没读写过 Office 文件 | 运行时还没生成 → 走第 4 步找安装目录里的原件；万一也失败，按提示在 DSH 里读写一次 docx / xlsx |
+
+**还是提示找不到 Python？** 按提示里给出的诊断走（它会说清楚是「WorkBuddy 装了但解释器跑不起来」还是「DSH 装了但运行时没生成」），或者直接换完整版，永远不依赖环境。
 
 ### 源码版
 
@@ -94,11 +135,11 @@ WorkBuddy 每次模型调用都会在本地日志里留下 usage 记录（输入
 
 **Release 里下载可执行版，不用装 Python。** 按机器选：
 
-| 下载 | 对应机器 |
-|---|---|
+| 下载                        | 对应机器                                         |
+| ------------------------- | -------------------------------------------- |
 | `...-linux-x86_64.tar.gz` | Linux 桌面（Ubuntu / Debian / Fedora / Arch 都行） |
-| `...-macos-arm64.tar.gz` | Apple Silicon（M1 及以后） |
-| `...-macos-x86_64.tar.gz` | Intel 芯片的 Mac |
+| `...-macos-arm64.tar.gz`  | Apple Silicon（M1 及以后）                        |
+| `...-macos-x86_64.tar.gz` | Intel 芯片的 Mac                                |
 
 ```bash
 tar -xzf who-ate-my-rice-*.tar.gz
@@ -107,7 +148,7 @@ tar -xzf who-ate-my-rice-*.tar.gz
 
 面板生成在当前目录的 `token_dashboard.html`，并自动打开浏览器。想换输出位置：`WBTD_OUT=/某个目录 ./who-ate-my-rice`。
 
-**macOS 首次运行会被系统拦下**（提示"无法验证开发者"或"已损坏"）。这个包没有代码签名——签名要每年 99 美元的开发者账号，个人工具不值当。放行一次即可：
+**macOS 首次运行会被系统拦下**（提示"无法验证开发者"或"已损坏"）。这个包没有代码签名——签名要每年 99 美元的开发者账号，作者很穷买不起。放行一次即可：
 
 ```bash
 xattr -dr com.apple.quarantine ./who-ate-my-rice
@@ -137,18 +178,21 @@ python update_prices.py            # 检查价格表是否该更新了
 
 ## 数据从哪来
 
-先扫 WorkBuddy 的实时日志和归档目录，逐行找带 `usage` 字段的记录；DSH 的数据在另一处，单独读取（见下一节）。
+两个来源各自独立扫描，最后合并成一张表：WorkBuddy 走实时日志和归档目录（下表），DSH 在另一处单独读取（见下一节）。只装一个就只扫一个。
 
-| 位置 | 说明 |
-|---|---|
+| 位置                                      | 说明              |
+| --------------------------------------- | --------------- |
 | `~/.workbuddy/projects/<项目>/<会话>.jsonl` | WorkBuddy 的实时日志 |
-| `<本项目目录>/archive/<批次>/<会话>.jsonl` | 你自己归档的历史日志 |
+| `<本项目目录>/archive/<批次>/<会话>.jsonl`       | 你自己归档的历史日志      |
 
 ```json
-{"type":"message","providerData":{"model":"deepseek-v4.1-flash",
- "usage":{"prompt_tokens":53248,"prompt_cache_hit_tokens":5611,
-          "completion_tokens":227,"credit":0.16}}}
+{"type":"message","sessionId":"abc123","timestamp":1796345000000,
+ "providerData":{"model":"deepseek-v4.1-flash",
+  "rawUsage":{"prompt_cache_hit_tokens":5611,"prompt_cache_miss_tokens":47637,
+              "prompt_cache_write_tokens":0,"completion_tokens":227,"credit":0.16}}}
 ```
+
+统计口径只看 `providerData.rawUsage` 里的 `prompt_cache_hit_tokens` + `prompt_cache_miss_tokens`（合起来是 input），不看 `prompt_tokens`——早期日志该字段缺失或口径不一致，用 hit + miss 才自洽。
 
 会话标题取自日志里的 `ai-title` 记录（`aiTitle` 字段），也就是左侧栏显示的名字。
 
@@ -164,7 +208,7 @@ WBTD_EXTRA_ROOTS="D:\备份\wb日志;E:\另一个位置" python build_dashboard.
 
 ### DeepSeekHarness（DSH）
 
-本机装了 DSH 的话，它的用量会自动并入同一张面板，明细表里用**蓝色色条**标出来（绿色是 WorkBuddy）。
+本机装了 DSH 的话，它的用量会自动并入同一张面板，明细表里用**蓝色色条 + 淡蓝底色**标出来（绿条绿底是 WorkBuddy）。
 
 数据来自 `~/.dsh/storages/session_projcache/sessions/session-*.json` —— DSH 的会话投影缓存，未压缩，直接读。没有这个目录就跳过，不影响 WorkBuddy 部分。
 
@@ -180,12 +224,14 @@ WBTD_EXTRA_ROOTS="D:\备份\wb日志;E:\另一个位置" python build_dashboard.
 
 面板底部有一块「数据自检」，它自己会去核对三件事，不需要你说明改过什么：
 
-| 检查项 | 发现问题时的含义 | 怎么修 |
-|---|---|---|
-| 扫描根 | 某个根标 ✗ 不存在 | 检查 `~/.workbuddy/projects` 是否真的在那个位置 |
-| 未统计的日志 | 磁盘上有会话日志，但不在扫描形状上 | 移到 `archive/<批次名>/<原文件名>.jsonl` |
-| 重复副本 | 同一会话存在多份 | 不影响数字（已去重），可删掉多余的 |
-| 数据库校验 | WorkBuddy 记录里有、但找不到日志的会话 | 见下 |
+| 检查项    | 发现问题时的含义                 | 怎么修                                  |
+| ------ | ------------------------ | ------------------------------------ |
+| 扫描根    | 某个根标 ✗ 不存在               | 检查 `~/.workbuddy/projects` 是否真的在那个位置 |
+| 未统计的日志 | 磁盘上有会话日志，但不在扫描形状上        | 移到 `archive/<批次名>/<原文件名>.jsonl`      |
+| 重复副本   | 同一会话存在多份                 | 不影响数字（已去重），可删掉多余的                    |
+| 数据库校验  | WorkBuddy 记录里有、但找不到日志的会话 | 见下                                   |
+
+> 只用 DSH 的话，「数据库校验」这一项不适用（那是 WorkBuddy 自己的库），DSH 只看扫描根和重复副本两项。
 
 **「数据库校验」是最硬的一条**：它读 `~/.workbuddy/workbuddy.db` 里的会话列表，逐个比对日志是否找到。如果它报了某个会话名，说明那个会话的用量确实没算进来。此时按顺序排查：
 
@@ -204,33 +250,39 @@ python build_dashboard.py
 #   自检 ✓ 无遗漏、无重复
 ```
 
-## 在 WorkBuddy 里删除或归档会话，会影响统计吗
+## 删除或归档会话，会影响统计吗
 
-**归档：不影响。** WorkBuddy 的归档只是在数据库里改个状态，日志文件原地不动，统计照旧。
+**WorkBuddy：归档不影响。** 归档只是在数据库里改个状态，日志文件原地不动，统计照旧。
 
-**删除：文件通常还在，统计仍会算。** WorkBuddy 用的是软删除（`deleted_at` 标记），日志一般保留。这部分 token 是真花掉的，删掉会话不代表没消耗，所以面板仍然计入——从账单角度这是对的。
+**WorkBuddy：删除后文件通常还在，统计仍会算。** 它用的是软删除（`deleted_at` 标记），日志一般保留。这部分 token 是真花掉的，删掉会话不代表没消耗，所以面板仍然计入——从账单角度这是对的。
 
-**例外：** 如果 WorkBuddy 后续清理了已删除会话的日志文件，那部分数据就找不回来了。自检不会把这种情况报成错误（已删除会话本就允许没有日志）。
+**DSH：归档同样不影响。** 归档只是在 `~/.dsh/storages/workspace.json` 的 `archivedSessionIds` 里记个标记，会话缓存原地不动，照常计入。
+
+**DSH：彻底删除会话的话**，它的缓存文件可能被一并清掉，那部分统计就没了——这是删数据本身的结果，不是工具漏算。
+
+**例外：** 如果 WorkBuddy 后续清理了已删除会话的日志文件，那部分数据也找不回来。自检不会把这种情况报成错误（已删除会话本就允许没有日志）。
 
 ## 计费口径（重要）
 
 这里有两层完全不同的东西，先分清，否则很容易把数字看错。
 
+> **只用 DSH 的话，这一节大半可以跳过。** DSH 不涉及 WorkBuddy 积分，所有用量都归「直连」，按 `pricing.toml` 里的 DeepSeek 价格估算。下面关于积分的内容只对 WorkBuddy 有效。
+
 **第一层：WorkBuddy 怎么扣你**
 
-| 类型 | 标签 | 说明 |
-|---|---|---|
-| 积分 | 🟦 蓝 | 走 WorkBuddy 套餐，扣 **WorkBuddy 积分**，不产生现金支出 |
-| 直连 | 🟥 红 | 用你自己的 API Key 按 token 实付，**不扣 WorkBuddy 积分** |
-| 免费 | ⬜ 灰 | 平台免费额度，两者都不计 |
+| 类型  | 标签   | 说明                                           |
+| --- | ---- | -------------------------------------------- |
+| 积分  | 🟦 蓝 | 走 WorkBuddy 套餐，扣 **WorkBuddy 积分**，不产生现金支出    |
+| 直连  | 🟥 红 | 用你自己的 API Key 按 token 实付，**不扣 WorkBuddy 积分** |
+| 免费  | ⬜ 灰  | 平台免费额度，两者都不计                                 |
 
 **第二层：模型厂商怎么收钱**
 
-| 方式 | 说明 | 本工具怎么处理 |
-|---|---|---|
-| 按量付费 | 按 token 计价，元/百万 token | ✅ 记进 `pricing.toml`，可算金额 |
-| 厂商订阅 | 包月（CodingPlan 等），不按 token | ❌ 折算不出单价，不统计 |
-| 厂商积分 | 各家自己的积分 / 充值赠送体系 | ❌ 汇率各不相同，不换算 |
+| 方式   | 说明                        | 本工具怎么处理                  |
+| ---- | ------------------------- | ------------------------ |
+| 按量付费 | 按 token 计价，元/百万 token     | ✅ 记进 `pricing.toml`，可算金额 |
+| 厂商订阅 | 包月（CodingPlan 等），不按 token | ❌ 折算不出单价，不统计             |
+| 厂商积分 | 各家自己的积分 / 充值赠送体系          | ❌ 汇率各不相同，不换算             |
 
 `pricing.toml` 里存的**只有第一列的 API 刊例价**（元/百万 token），跟任何厂商的积分体系都没关系。
 
@@ -255,18 +307,18 @@ python build_dashboard.py
 
 **单价全部在 `pricing.toml` 里，代码里没有写死任何厂商价。** 加一个模型、改一次价格，都不用碰 Python。
 
-开箱收录六家官方渠道（2026-12-04 核对官网价目页）：
+开箱收录七家官方渠道（2026-12-04 核对官网价目页）：
 
-| 厂商 | 收录模型 |
-|---|---|
-| DeepSeek | `deepseek-flash`、`deepseek-pro`（唯一分时计价：工作日高峰全价，其余半价） |
-| 智谱 | `glm-5.4`、`glm-5.3`、`glm-5.3-flash`、`glm-5.3-flashx`、`glm-5.2` |
-| 月之暗面 | `kimi-k3.1-pro`、`kimi-k3`、`kimi-k2.7-code` |
-| MiniMax | `minimax-m4`、`minimax-m3.1-flash`、`minimax-m3` |
-| 小米 MiMo | `mimo-v2.6-pro`、`mimo-v2.6-flash`、`mimo-v2.6-pro-ultraspeed` |
-| 阶跃星辰 | `step-5` |
-| 腾讯混元 | `hy4`、`hy4-flash`、`hy3` |
-| 免费额度 | 名字里带 `free` 的一律按 0 计 |
+| 厂商       | 收录模型                                                           |
+| -------- | -------------------------------------------------------------- |
+| DeepSeek | `deepseek-flash`、`deepseek-pro`（唯一分时计价：工作日高峰全价，其余半价）           |
+| 智谱       | `glm-5.4`、`glm-5.3`、`glm-5.3-flash`、`glm-5.3-flashx`、`glm-5.2` |
+| 月之暗面     | `kimi-k3.1-pro`、`kimi-k3`、`kimi-k2.7-code`                     |
+| MiniMax  | `minimax-m4`、`minimax-m3.1-flash`、`minimax-m3`                 |
+| 小米 MiMo  | `mimo-v2.6-pro`、`mimo-v2.6-flash`、`mimo-v2.6-pro-ultraspeed`   |
+| 阶跃星辰     | `step-5`                                                       |
+| 腾讯混元     | `hy4`、`hy4-flash`、`hy3`                                        |
+| 免费额度     | 名字里带 `free` 的一律按 0 计                                           |
 
 还有三个型号查不到官方价，留白处理（只统计 token）：`kimi-k3-2`、`kimi-k2.8-preview`、`space-bunny`。
 
@@ -297,7 +349,7 @@ source = "https://厂商定价页"
 
 ### 认不出来的模型会怎样
 
-显示「未定价」：只统计 token，不计金额，页脚提示「⚠ N 次调用未定价」。
+显示「未定价」：只统计 token，不计金额，页头右上角出现红色提示「⚠ N 次调用未定价」，鼠标移上去会列出是哪些模型、共多少 token，以及怎么补价格。
 
 **宁可空着，也不猜。** 猜一个看着合理的数，比不给更糟——用户以为算清了，其实账是错的。
 
@@ -338,7 +390,13 @@ WorkBuddy 是**套餐订阅制**：买套餐拿到一批积分，调用时扣积
 ## 常见问题
 
 **生成的表格是空的？**
-先看页面底部的「数据自检」，它会告诉你是扫描根不对、还是文件位置不对。常见原因是 `~/.workbuddy/projects` 下没有 `.jsonl`，或日志里缺 `usage` 字段（WorkBuddy 版本差异导致字段名变化，可对照 `parse_usage()` 调整）。
+先看页面底部的「数据自检」，它会告诉你是扫描根不对、还是文件位置不对。
+
+- WorkBuddy：常见原因是 `~/.workbuddy/projects` 下没有 `.jsonl`，或日志里缺 `usage` 字段（版本差异导致字段名变化，可对照 `parse_usage()` 调整）
+- DSH：看 `~/.dsh/storages/session_projcache/sessions` 是否存在、里面有没有 `session-*.json`（在 DSH 里正常聊过天就会有）
+
+**只用 DSH，没有官方数字可比？**
+DSH 界面不显示 token 明细，没有能对照的数。判断统计是否完整，看自检里扫描根有没有命中 `~/.dsh/storages/session_projcache/sessions`、文件数跟实际会话数对不对得上。
 
 **数字比 WorkBuddy 官方显示的少？**
 先看「数据自检」里的数据库校验。如果报了具体会话名，按 [数字对不上怎么办](#数字对不上怎么办) 逐步排查。如果自检全绿，那说明差异来自口径：官方界面可能按套餐结算，本工具是按日志里逐条 `credit` 累加。
@@ -359,13 +417,15 @@ build_dashboard.py   主脚本：扫描日志 → 聚合 → 生成 HTML
 pricing.toml         价格表：单价、汇率、模型匹配规则（可自行增删）
 update_prices.py     价格体检：提示哪条该复查了（不联网）
 api_cost.py          命令行版：只在终端打印花费明细
-launcher.py          刷新 + 打开浏览器（被 launch.bat 调用）
+launcher.py          刷新 + 打开浏览器（被 launch.bat 调用，负责找 Python）
 launch.bat           Windows 双击入口
 wb_entry.py          打包产物入口（Linux / macOS，由 build.spec 使用）
 build.spec           PyInstaller 配置：单文件可执行程序
-make_icon.py         生成图标（可选）
+icon.ico             程序图标
+tools/               打包与开发辅助脚本（打包、快捷方式、造假数据）
+packaging/           发行包里的启动脚本与说明（win/ 下是 .bat 模板）
 docs/                README 用的截图
-.github/workflows/   自动构建 Linux / macOS 发行包
+.github/workflows/   三平台自动构建与发布
 ../archive/          历史会话日志归档（不在仓库内，见「数据从哪来」）
 ```
 
