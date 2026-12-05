@@ -26,7 +26,7 @@ WorkBuddy 和 DSH 每次模型调用都会在本地日志里留下用量记录�
 
 > 只装其中一个也完全能用：只装 WorkBuddy，面板就只有 WorkBuddy 的数据；只装 DSH 同理，积分相关的卡片会自动隐去。两个都装就合并成一张表，按来源分开着色。
 >
-> 它会读你的本地日志。读什么、写什么、联不联网，见 [安全与隐私](#安全与隐私)。
+> 本开源工具完全不联网：只读本地日志，不修改、不上传任何内容。
 
 ## 功能
 
@@ -179,26 +179,6 @@ python update_prices.py            # 检查价格表是否该更新了
 只依赖 Python 3.11+ 标准库，无需 pip 安装任何东西。
 
 > 为什么是 3.11：读价格表用的 `tomllib` 从 3.11 才进标准库。低于这个版本会直接报 `ModuleNotFoundError`。
-
-## 安全与隐私
-
-这个工具会读你的本地日志，所以你有权知道它到底碰了什么。
-
-**读**：`~/.workbuddy/projects/**/*.jsonl`、`~/.workbuddy/workbuddy.db`、`~/.dsh/storages/**`。就这些。
-
-**写**：`token_dashboard.html`（面板本身）、`_last_run.log`（上次运行的时间戳）。点「创建桌面快捷方式」时再多一个 `.lnk`。
-
-**不碰**：环境变量里的 API Key、浏览器数据、SSH 密钥、系统凭据管理器、注册表。
-
-**不联网**。包里每个 `.py` 都没有任何联网调用，可以自己验证：
-
-```bash
-grep -rnE "\b(requests|urllib|http\.client|socket|ssl|ftplib|smtplib)\b" *.py
-```
-
-没有输出就是没有。全部依赖只有 Python 标准库（`json`、`sqlite3`、`pathlib` 这些），没有 pip 包，也就不存在依赖投毒这条路径。代码里唯一看起来"危险"的导入是 `subprocess`，用途只有两个：探测哪个 Python 能跑、启动 `build_dashboard.py`。
-
-杀毒软件 0 检测不等于没有后门——它只匹配已知特征，查不出逻辑后门。真正的保证来自源码：包里的 `.py` 就是仓库里这些文件，没有编译产物，可以逐行对照。**欢迎审计，发现问题请开 issue。**
 
 ## 数据从哪来
 
@@ -410,6 +390,26 @@ WorkBuddy 是**套餐订阅制**：买套餐拿到一批积分，调用时扣积
 `update_prices.py` 列出每条价格距今多少天、单价多少、出处在哪，方便你隔一阵子核对一遍。
 
 **这个脚本不联网**——各家价目页结构不一样，自动抓取容易悄悄抓错，不如人工看一眼。所以这个工具的网络行为是：**零**。日志在本机、价格在本机、HTML 也在本机。
+
+## 安全与隐私
+
+这个工具会读你的本地日志，所以你有权知道它到底碰了什么。
+
+**读**：`~/.workbuddy/projects/**/*.jsonl`、`~/.workbuddy/workbuddy.db`、`~/.dsh/storages/**`。就这些。
+
+**写**：`token_dashboard.html`（面板本身）、`_last_run.log`（上次运行的时间戳）。点「创建桌面快捷方式」时再多一个 `.lnk`。
+
+**不碰**：环境变量里的 API Key、浏览器数据、SSH 密钥、系统凭据管理器、注册表。
+
+**不联网**。包里每个 `.py` 都没有任何联网调用，可以自己验证：
+
+```bash
+grep -rnE "\b(requests|urllib|http\.client|socket|ssl|ftplib|smtplib)\b" *.py
+```
+
+没有输出就是没有。全部依赖只有 Python 标准库（`json`、`sqlite3`、`pathlib` 这些），没有 pip 包，也就不存在依赖投毒这条路径。代码里唯一看起来"危险"的导入是 `subprocess`，用途只有两个：探测哪个 Python 能跑、启动 `build_dashboard.py`。
+
+杀毒软件 0 检测不等于没有后门——它只匹配已知特征，查不出逻辑后门。真正的保证来自源码：包里的 `.py` 就是仓库里这些文件，没有编译产物，可以逐行对照。**欢迎审计，发现问题请开 issue。**
 
 ## 常见问题
 

@@ -169,8 +169,6 @@ jobs:
         run: |
           mkdir -p release
           find assets -type f \( -name '*.zip' -o -name '*.tar.gz' \) -exec cp {} release/ \;
-          # 校验和：用户可拿来核对下载的文件没有被中间人替换
-          ( cd release && sha256sum *.zip *.tar.gz > SHA256SUMS.txt )
           ls -lh release
           # 一个 Windows 包都没有就别发，免得发出个空 Release
           test -n "$(ls release/*.zip 2>/dev/null)" || { echo "没有 Windows 产物，终止发布"; exit 1; }
@@ -190,7 +188,6 @@ jobs:
             release/*-linux-*.tar.gz
             release/*-macos-arm64.tar.gz
             release/*-macos-x86_64.tar.gz
-            release/SHA256SUMS.txt
           fail_on_unmatched_files: false
           draft: false
           generate_release_notes: false
