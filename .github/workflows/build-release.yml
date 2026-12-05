@@ -34,7 +34,7 @@ jobs:
       - name: 冒烟测试（解压后内置运行时可用）
         shell: pwsh
         run: |
-          $zip = Get-ChildItem dist -Filter "*-full.zip" | Select-Object -First 1
+          $zip = Get-ChildItem dist -Filter "*-windows-x64-full.zip" | Select-Object -First 1
           if (-not $zip) { throw "没有找到完整版 zip" }
           Expand-Archive -Path $zip.FullName -DestinationPath smoke -Force
           $dir = Get-ChildItem smoke -Directory | Select-Object -First 1

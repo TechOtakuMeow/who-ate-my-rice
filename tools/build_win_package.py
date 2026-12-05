@@ -121,7 +121,7 @@ def zip_dir(src_dir, out_path):
 
 def build_bundled(version, out_dir, cache_dir, build_root):
     """完整版：脚本 + 嵌入式 Python。"""
-    name = "who-ate-my-rice-%s-full" % version
+    name = "who-ate-my-rice-%s-windows-x64-full" % version
     work = os.path.join(build_root, name)
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(os.path.join(work, "python"), exist_ok=True)
@@ -141,7 +141,7 @@ def build_bundled(version, out_dir, cache_dir, build_root):
 
 def build_slim(version, out_dir, build_root):
     """轻量版：只有脚本，用 WorkBuddy / DSH 自带或系统里的 Python。"""
-    name = "who-ate-my-rice-%s-lite" % version
+    name = "who-ate-my-rice-%s-windows-x64-lite" % version
     work = os.path.join(build_root, name)
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work, exist_ok=True)

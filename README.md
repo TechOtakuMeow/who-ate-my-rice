@@ -70,18 +70,20 @@ WorkBuddy 和 DSH 每次模型调用都会在本地日志里留下用量记录�
 
 ## 快速开始
 
+**安装包都在 [Releases 页面](https://github.com/TechOtakuMeow/who-ate-my-rice/releases/latest) 下载**，按下面的表挑一个。
+
 ### Windows：两个版本
 
 装了 WorkBuddy 或 DeepSeekHarness 任意一个，**轻量版是默认选择**——不到 90 KB，下载快。
 
-| 版本                        | 大小      | 适合谁                                           |
-| ------------------------- | ------- | --------------------------------------------- |
-| **轻量版**（装了 WB 或 DSH 就用这个） | 83 KB   | 启动器自动找 WorkBuddy / DeepSeekHarness 自带的 Python |
-| **完整版**（兜底）              | 10.5 MB | 自带 3.13 运行时，双击就跑，不依赖任何环境                      |
+| 版本 | 文件名 | 大小 | 适合谁 |
+|---|---|---|---|
+| **轻量版**（装了 WB 或 DSH 就用这个） | `...-windows-x64-lite.zip` | 85 KB | 启动器自动找 WorkBuddy / DeepSeekHarness 自带的 Python |
+| **完整版**（兜底） | `...-windows-x64-full.zip` | 10.5 MB | 自带 3.13 运行时，双击就跑，不依赖任何环境 |
 
 两者功能完全一样，区别只在 Python 从哪来：**轻量版**用你机器上已有的那份（WorkBuddy / DSH 自带，或系统装的），**完整版**自带一份，跟机器上装没装无关。
 
-拿不准选哪个：**装了 WorkBuddy 或 DSH 就先用轻量版**（83 KB，几秒下完）；跑不起来、或者两个都没装，换完整版，一定能用。
+拿不准选哪个：**装了 WorkBuddy 或 DSH 就先用轻量版**（85 KB，几秒下完）；跑不起来、或者两个都没装，换完整版，一定能用。
 
 ### 解压后怎么开始
 
@@ -133,7 +135,7 @@ WorkBuddy 和 DSH 每次模型调用都会在本地日志里留下用量记录�
 
 ### macOS / Linux
 
-**Release 里下载可执行版，不用装 Python。** 按机器选：
+从 [Releases](https://github.com/TechOtakuMeow/who-ate-my-rice/releases/latest) 下载可执行版，不用装 Python。按机器选：
 
 | 下载                        | 对应机器                                         |
 | ------------------------- | -------------------------------------------- |
