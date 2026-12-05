@@ -431,4 +431,4 @@ docs/                README 用的截图
 
 ## License
 
-MIT
+MIT。发行包里打包的第三方组件（Windows 完整版的 Python 运行时、Linux / macOS 的 PyInstaller）另见 `THIRD-PARTY-NOTICES.txt`。

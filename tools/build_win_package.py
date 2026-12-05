@@ -40,6 +40,7 @@ COMMON = [
     "icon.ico",
     "README.md",
     "LICENSE",
+    "THIRD-PARTY-NOTICES.txt",
 ]
 
 # 启动脚本与使用说明放在 packaging/win/<变体>/ 下，构建时按 GBK 写进包里。

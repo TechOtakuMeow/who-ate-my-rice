@@ -1,0 +1,26 @@
+白饭账本 · 第三方组件说明
+================================
+
+本项目的代码以 MIT 协议发布（见 LICENSE）。发行包里另外打包了下面这些
+第三方组件，它们各自的协议不影响你使用本工具，但需要在这里列明。
+
+1. Python 3.13（只出现在 Windows「完整版」包里）
+   来源  https://www.python.org/
+   协议  Python Software Foundation License Version 2
+   说明  完整的协议文本随运行时一起放在 python/LICENSE.txt。
+        本工具没有修改解释器，只是把它当作宿主运行时使用，
+        你可以自由再分发这个包。
+
+2. PyInstaller（只出现在 Linux / macOS 单文件程序里）
+   来源  https://pyinstaller.org/
+   协议  GPL-2.0-or-later，附「打包例外」（Bootloader Exception）
+   说明  该例外明确允许用 PyInstaller 打包出来的程序以任意协议分发，
+        所以本工具仍然是 MIT。PyInstaller 本身未做任何修改。
+
+除以上两项外，本工具不含任何第三方运行时或依赖库，只使用 Python 标准库。
+
+
+关于数据
+--------
+pricing.toml 里的价格来自各家厂商公开的价目页，属事实性数据，仅作估算
+参考，不构成任何厂商的官方报价。工具本身不联网、不上传任何内容。
