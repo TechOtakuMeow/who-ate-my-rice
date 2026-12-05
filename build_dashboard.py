@@ -2100,6 +2100,14 @@ document.querySelectorAll('#rangeSeg button').forEach(btn => {
   };
 });
 
+// 支持 ?range=all / ?range=30 这类链接：方便分享某个区间，也让自动截图不必点按钮
+(function () {
+  const want = new URLSearchParams(location.search).get('range');
+  if (!want) return;
+  const btn = document.querySelector('#rangeSeg button[data-r="' + want + '"]');
+  if (btn) btn.click();
+})();
+
 // 归档会话提示：让「数字比预期少」时能一眼看出是否漏读了归档
 if (D.archivedSessions) {
   const el = document.getElementById('arcHint');
