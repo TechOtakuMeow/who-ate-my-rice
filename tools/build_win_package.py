@@ -38,7 +38,6 @@ COMMON = [
     "update_prices.py",
     "pricing.toml",
     "icon.ico",
-    "README.md",
     "LICENSE",
     "THIRD-PARTY-NOTICES.txt",
 ]
@@ -73,6 +72,13 @@ def copy_launcher(dest_dir, variant):
         n += 1
     if not n:
         raise SystemExit("启动脚本目录是空的: %s" % src_dir)
+
+    # 全平台共用的简短说明：完整 README 只放 GitHub，包里只留这一页 + 链接
+    shared = os.path.join(LAUNCHER_DIR, "..", "README.txt")
+    shared = os.path.normpath(shared)
+    if os.path.isfile(shared):
+        text = io.open(shared, encoding="utf-8").read().replace("\r\n", "\n")
+        write(os.path.join(dest_dir, "README.txt"), text, encoding="utf-8-sig")
 
 
 def fetch_runtime(cache_dir):
