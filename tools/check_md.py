@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """按 GitHub 官方语法检查 md 里的表格与折叠块。
 
-    python tools/check_md.py README.md docs/releases/v1.1.0.md
+    python check_md.py README.md docs/releases/v1.1.0.md
 
 只查最容易出错、肉眼又看不出的几项：
   1. 表格前是否空行
@@ -20,7 +20,15 @@ DASHES = re.compile(r'^:?-{1,}:?$')
 def check(path):
     lines = io.open(path, encoding="utf-8").read().splitlines()
     bad = []
+    fence = None                      # 代码块里的是示例，不是真表格，跳过
     for i, ln in enumerate(lines):
+        stripped = ln.strip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            mark = stripped[:3]
+            fence = None if fence == mark else (fence or mark)
+            continue
+        if fence:
+            continue
         if not SEP.match(ln) or "-" not in ln or "|" not in ln:
             continue
         cells = [c.strip() for c in ln.strip().strip("|").split("|")]
@@ -36,7 +44,15 @@ def check(path):
         head = i - 1
         if head > 0 and lines[head].strip().startswith("|") and lines[head - 1].strip():
             bad.append((head + 1, "表格前缺空行"))
+    fence = None
     for i, ln in enumerate(lines):
+        stripped = ln.strip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            mark = stripped[:3]
+            fence = None if fence == mark else (fence or mark)
+            continue
+        if fence:
+            continue
         if "<summary>" in ln and i + 1 < len(lines) and lines[i + 1].strip():
             bad.append((i + 2, "summary 后缺空行，里面的 Markdown 不会解析"))
     return bad
