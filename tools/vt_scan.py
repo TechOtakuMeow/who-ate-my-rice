@@ -97,20 +97,14 @@ def scan(key, path):
 def build_block(rows):
     lines = [MARK_START,
              "",
-             "## 病毒扫描",
-             "",
-             "每个包都提交到了 VirusTotal，点开可以看完整报告（引擎数、检出情况、行为分析）。",
+             "## VirusTotal",
              "",
              "| 文件 | 结果 | 报告 |",
              "|---|---|---|"]
     for name, digest, verdict in rows:
         lines.append("| `%s` | %s | [查看](https://www.virustotal.com/gui/file/%s) |"
                      % (name, verdict, digest))
-    lines += ["",
-              "杀软查不出逻辑后门，这份报告只能排除「已知恶意软件」。",
-              "真正能说明问题的是源码：这个项目的包内就是公开仓库里的那些 `.py` 文件，"
-              "没有编译产物，可以逐个对照。",
-              MARK_END]
+    lines.append(MARK_END)
     return "\n".join(lines)
 
 
