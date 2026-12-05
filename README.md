@@ -154,7 +154,7 @@ tar -xzf who-ate-my-rice-*.tar.gz
 xattr -dr com.apple.quarantine ./who-ate-my-rice
 ```
 
-系统要求：Linux 需 glibc 2.35+（Ubuntu 22.04 / Debian 12 起），macOS 需 12+。
+系统要求：Linux 需 glibc 2.35+（Ubuntu 22.04 / Debian 12 起）；macOS 包在 macOS 15 上构建，更早的系统没实测过，万一打不开就用源码版跑。
 
 打包版读 `当前目录/archive/` 当归档，源码版读的是 `../archive/`；路径对不上就用 `WBTD_EXTRA_ROOTS` 指过去。
 
