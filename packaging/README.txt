@@ -12,4 +12,4 @@ https://github.com/TechOtakuMeow/who-ate-my-rice
 遇到问题欢迎到 GitHub 的 Issues 反馈。
 
 协议：MIT，见 LICENSE
-打包进来的第三方组件：见 THIRD-PARTY-NOTICES.txt
+完整版内置的 Python 运行时自带 PSF 协议，见 python/LICENSE.txt

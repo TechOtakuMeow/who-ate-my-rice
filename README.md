@@ -433,4 +433,4 @@ docs/                README 用的截图
 
 ## License
 
-MIT。发行包里打包的第三方组件（Windows 完整版的 Python 运行时、Linux / macOS 的 PyInstaller）另见 `THIRD-PARTY-NOTICES.txt`。
+MIT。Windows 完整版内置的 Python 运行时自带 PSF 协议文本（包内 `python/LICENSE.txt`）；Linux / macOS 的单文件程序由 PyInstaller 打包，其 bootloader 例外条款允许以任意协议分发，不影响本项目的 MIT。
