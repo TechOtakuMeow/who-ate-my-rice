@@ -31,11 +31,15 @@ def _src_dir():
 def _work_dir():
     """可写目录：面板产物放这里。
 
-    源码运行仍是脚本目录（与旧行为一致）；打包运行改用当前工作目录，
+    源码运行默认是脚本目录（与旧行为一致）；打包运行用当前工作目录，
     这样用户在哪儿运行 ./who-ate-my-rice，面板就出在哪儿。
+    两种模式都认 WBTD_OUT——生成演示图、把产物放到指定目录时用得上。
     """
+    explicit = os.environ.get("WBTD_OUT")
+    if explicit:
+        return os.path.normpath(explicit)
     if getattr(sys, "frozen", False):
-        return os.path.normpath(os.environ.get("WBTD_OUT") or os.getcwd())
+        return os.getcwd()
     return os.path.dirname(os.path.abspath(__file__))
 
 
@@ -236,6 +240,7 @@ def snapshot_save(obj):
     """
     tmp = "%s.%d.tmp" % (SNAPSHOT_PATH, os.getpid())
     try:
+        os.makedirs(os.path.dirname(SNAPSHOT_PATH) or ".", exist_ok=True)
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
         if os.path.exists(SNAPSHOT_PATH):
@@ -996,6 +1001,11 @@ def main():
                     .replace("__PRICEWARN__", unpriced_badge(pf))
                     .replace("__FAVICON__", favicon_uri()))
 
+    # 输出目录可能还不存在（WBTD_OUT 指到新目录时），先建出来再写
+    try:
+        os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
+    except Exception:
+        pass
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(html)
 
@@ -1439,6 +1449,8 @@ function drawTrend(){
   // 跨度大时降噪：日期标签抽稀、隐藏柱顶数值和折线圆点、柱子相接成色带
   const tickEvery = Math.max(1, Math.ceil(nDays / 10));
   const showVal = nDays <= 40;
+  // 每个标签约占 34 个单位宽，天数多到放不下就隔几个画一个
+  const valEvery = Math.max(1, Math.ceil(34 / step));
   const showDot = nDays <= 90;
   const bw = Math.min(step * (nDays > 180 ? 1 : 0.5), 64);
   const rx = bw < 3 ? 0 : 2;
@@ -1475,9 +1487,9 @@ function drawTrend(){
 
   // 命中率折线
   s += `<path d="${pts.map((p,i)=>(i?'L':'M')+p[0]+' '+p[1]).join(' ')}" fill="none" stroke="#2f6fb3" stroke-width="2" stroke-linejoin="round"/>`;
-  pts.forEach(p => {
+  pts.forEach((p, i) => {
     if (showDot) s += `<circle cx="${p[0]}" cy="${p[1]}" r="3.6" fill="#fff" stroke="#2f6fb3" stroke-width="2"><title>${p[3]} 命中率 ${p[2].toFixed(1)}%</title></circle>`;
-    if (showVal) s += `<text x="${p[0]}" y="${p[1]-11}" text-anchor="middle" font-size="11" fill="#2f6fb3" font-weight="600">${p[2].toFixed(1)}%</text>`;
+    if (showVal && i % valEvery === 0) s += `<text x="${p[0]}" y="${p[1]-11}" text-anchor="middle" font-size="11" fill="#2f6fb3" font-weight="600">${p[2].toFixed(1)}%</text>`;
   });
 
   s += '</svg>';
@@ -1510,6 +1522,8 @@ function drawCredit(){
   const step = pw / nDays;
   const tickEvery = Math.max(1, Math.ceil(nDays / 10));
   const showVal = nDays <= 40;
+  // 每个标签约占 34 个单位宽，天数多到放不下就隔几个画一个
+  const valEvery = Math.max(1, Math.ceil(34 / step));
   const showDot = nDays <= 90;
   const bw = Math.min(step * (nDays > 180 ? 1 : 0.5), 58);
   const rx = bw < 3 ? 0 : 2;
@@ -1531,7 +1545,7 @@ function drawCredit(){
     if (!d.credit) return;
     const h = (d.credit / maxC) * ph;
     s += `<rect x="${cx-bw/2}" y="${pad.t+ph-h}" width="${bw}" height="${h}" fill="#2f6fb3" rx="${rx}" opacity="0.85"><title>${d.d} 消耗 ${d.credit.toFixed(2)} 积分</title></rect>`;
-    if (showVal) s += `<text x="${cx}" y="${pad.t+ph-h-6}" text-anchor="middle" font-size="10.5" fill="#2f6fb3" font-weight="600">${d.credit.toFixed(0)}</text>`;
+    if (showVal && i % valEvery === 0) s += `<text x="${cx}" y="${pad.t+ph-h-6}" text-anchor="middle" font-size="10.5" fill="#2f6fb3" font-weight="600">${d.credit.toFixed(0)}</text>`;
     const perM = d.prompt ? d.credit / (d.prompt / 1e6) : 0;
     pts.push([cx, yR(perM), perM, d.d]);
   });
@@ -1566,6 +1580,8 @@ function drawApiCost(){
   const step = pw / nDays;
   const tickEvery = Math.max(1, Math.ceil(nDays / 10));
   const showVal = nDays <= 40;
+  // 每个标签约占 34 个单位宽，天数多到放不下就隔几个画一个
+  const valEvery = Math.max(1, Math.ceil(34 / step));
   const showDot = nDays <= 90;
   const bw = Math.min(step * (nDays > 180 ? 1 : 0.5), 58);
   const rx = bw < 3 ? 0 : 2;
@@ -1587,7 +1603,7 @@ function drawApiCost(){
     if (!d.costDirect) return;
     const h = (d.costDirect / maxC) * ph;
     s += `<rect x="${cx-bw/2}" y="${pad.t+ph-h}" width="${bw}" height="${h}" fill="#c0504d" rx="${rx}" opacity="0.85"><title>${d.d} 实付 ${d.costDirect.toFixed(2)} 元</title></rect>`;
-    if (showVal) s += `<text x="${cx}" y="${pad.t+ph-h-6}" text-anchor="middle" font-size="10.5" fill="#c0504d" font-weight="600">${d.costDirect.toFixed(1)}</text>`;
+    if (showVal && i % valEvery === 0) s += `<text x="${cx}" y="${pad.t+ph-h-6}" text-anchor="middle" font-size="10.5" fill="#c0504d" font-weight="600">${d.costDirect.toFixed(1)}</text>`;
     const perM = d.prompt ? d.costDirect / (d.prompt / 1e6) : 0;
     pts.push([cx, yR(perM), perM, d.d]);
   });

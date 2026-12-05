@@ -76,16 +76,16 @@ WorkBuddy 和 DSH 每次模型调用都会在本地日志里留下用量记录�
 
 ### Windows：两个版本
 
-装了 WorkBuddy 或 DeepSeekHarness 任意一个，**轻量版是默认选择**——不到 90 KB，下载快。
+装了 WorkBuddy 或 DeepSeekHarness 任意一个，**轻量版是默认选择**——75 KB，下载快。
 
 | 版本 | 文件名 | 大小 | 适合谁 |
 |---|---|---|---|
-| **轻量版**（装了 WB 或 DSH 就用这个） | `...-windows-x64-lite.zip` | 85 KB | 启动器自动找 WorkBuddy / DeepSeekHarness 自带的 Python |
+| **轻量版**（装了 WB 或 DSH 就用这个） | `...-windows-x64-lite.zip` | 75 KB | 启动器自动找 WorkBuddy / DeepSeekHarness 自带的 Python |
 | **完整版**（兜底） | `...-windows-x64-full.zip` | 10.5 MB | 自带 3.13 运行时，双击就跑，不依赖任何环境 |
 
 两者功能完全一样，区别只在 Python 从哪来：**轻量版**用你机器上已有的那份（WorkBuddy / DSH 自带，或系统装的），**完整版**自带一份，跟机器上装没装无关。
 
-拿不准选哪个：**装了 WorkBuddy 或 DSH 就先用轻量版**（85 KB，几秒下完）；跑不起来、或者两个都没装，换完整版，一定能用。
+拿不准选哪个：**装了 WorkBuddy 或 DSH 就先用轻量版**（75 KB，几秒下完）；跑不起来、或者两个都没装，换完整版，一定能用。
 
 ### 解压后怎么开始
 
@@ -457,7 +457,7 @@ launch.bat           Windows 双击入口
 wb_entry.py          打包产物入口（Linux / macOS，由 build.spec 使用）
 build.spec           PyInstaller 配置：单文件可执行程序
 icon.ico             程序图标
-tools/               打包与开发辅助脚本（打包、快捷方式、造假数据）
+tools/               辅助脚本：打包、快捷方式、造演示数据、VirusTotal 提交、PNG 微调
 packaging/           发行包里的启动脚本与说明（win/ 下是 .bat 模板）
 docs/                README 用的截图
 .github/workflows/   三平台自动构建与发布
