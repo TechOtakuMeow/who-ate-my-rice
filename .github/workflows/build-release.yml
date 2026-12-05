@@ -166,14 +166,9 @@ jobs:
           # 一个 Windows 包都没有就别发，免得发出个空 Release
           test -n "$(ls release/*.zip 2>/dev/null)" || { echo "没有 Windows 产物，终止发布"; exit 1; }
 
-      # 重发同一个版本号时，先删掉同名旧 Release，
-      # 否则旧资产（旧仓库名、旧包结构）会一直挂在页面上。
-      # 只删 Release，tag 留着——它是本次构建的触发源。
-      - name: 删掉同名旧 Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release delete "${GITHUB_REF_NAME}" --yes || true
-
+      # 不删同名旧 Release：实测 `gh release delete` 在这套权限下会静默失败，
+      # 而且删了之后重建会把人工写好的发布说明清空。改为「同名资产覆盖」——
+      # softprops 会覆盖同名文件，新版本号天然是新 Release，不会互相污染。
       - uses: softprops/action-gh-release@v2
         with:
           files: release/*
