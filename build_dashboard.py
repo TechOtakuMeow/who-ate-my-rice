@@ -197,6 +197,81 @@ def audit_db(scanned_sids):
     }
 
 
+# ---------- 历史快照 ----------
+# 日志不是永久数据：WorkBuddy 删会话时会清日志、清理软件会扫走、用户也会手动删。
+# 每次运行把「解析后的每轮用量」存一份，日志没了历史统计也不会跟着消失。
+# 只存解析结果，不存原始日志，体积约为原始日志的百分之一。
+SNAPSHOT_PATH = (os.environ.get("WBTD_SNAPSHOT")
+                 or os.path.join(WORK_DIR, "wb_snapshot.json"))
+
+
+def snapshot_load():
+    """读快照；文件坏了或不存在都当成空快照，不能让工具因此跑不起来。"""
+    try:
+        with open(SNAPSHOT_PATH, encoding="utf-8") as f:
+            obj = json.load(f)
+        if isinstance(obj, dict) and isinstance(obj.get("sessions"), dict):
+            return obj
+    except Exception:
+        pass
+    return {"version": 1, "sessions": {}}
+
+
+def snapshot_save(obj):
+    """先写临时文件再替换，避免写到一半断电留下半个 JSON。"""
+    tmp = SNAPSHOT_PATH + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+        os.replace(tmp, SNAPSHOT_PATH)
+        return True
+    except Exception as e:
+        print("  ⚠ 快照写入失败: %s" % e)
+        return False
+
+
+def merge_rounds(rounds, by_day, by_model, model_day, totals):
+    """把快照里的逐轮记录并回各项汇总。
+
+    格式与解析时写进 rounds 的一致，所以图表、明细、总计都能照常算出来，
+    不需要为「来自快照的会话」单开一套逻辑。
+    """
+    for ts, hit, miss, out, credit, cost, d, model, cost_full in rounds:
+        ptotal = hit + miss
+        totals["hit"] += hit
+        totals["miss"] += miss
+        totals["prompt"] += ptotal
+        totals["out"] += out
+        totals["credit"] += credit
+        totals["cost"] += cost
+        totals["cost_full"] += cost_full
+        totals["calls"] += 1
+        bd = by_day[d]
+        bd["prompt"] += ptotal
+        bd["hit"] += hit
+        bd["miss"] += miss
+        bd["out"] += out
+        bd["credit"] += credit
+        bd["cost"] += cost
+        bd["cost_full"] += cost_full
+        bd["calls"] += 1
+        bm = by_model[model]
+        bm["prompt"] += ptotal
+        bm["hit"] += hit
+        bm["miss"] += miss
+        bm["out"] += out
+        bm["credit"] += credit
+        bm["cost"] += cost
+        bm["calls"] += 1
+        md = model_day[model][d]
+        md["hit"] += hit
+        md["miss"] += miss
+        md["out"] += out
+        md["credit"] += credit
+        md["cost"] += cost
+        md["calls"] += 1
+
+
 def audit_scan(scanned_sids=None):
     """数据自检：让工具自己回答「有没有该统计却漏掉的日志」。
 
@@ -635,6 +710,7 @@ def main():
             totals[k] += agg[k]
         sessions.append({
             "id": sid[:8],
+            "sid": sid,
             "title": sidebar_titles.get(sid) or ai_title or ("未命名 · " + project),
             "project": project,
             "calls": agg["calls"],
@@ -691,6 +767,7 @@ def main():
         md["calls"] += 1
         sessions.append({
             "id": ds["id"],
+            "sid": "dsh:" + ds["id"],
             "title": ds["title"],
             "project": "DeepSeekHarness",
             "src": "dsh",
@@ -707,6 +784,39 @@ def main():
             "rounds": [[ds["ts"], ds["hit"], ds["miss"], ds["out"], 0.0,
                         round(cost, 4), d, model, round(cost_full, 4)]],
         })
+
+    # ---------- 合并历史快照 ----------
+    # 有日志的会话以实时数据为准，同时刷新快照；只有日志真的没了才用快照顶上。
+    snap = snapshot_load()
+    seen = set()
+    for s_ in sessions:
+        seen.add(s_["sid"])
+        snap["sessions"][s_["sid"]] = {
+            "title": s_["title"], "project": s_["project"], "src": s_.get("src", "wb"),
+            "start": s_["start"], "end": s_["end"], "rounds": s_["rounds"],
+        }
+    restored = 0
+    for sid_full, rec in snap["sessions"].items():
+        if sid_full in seen:
+            continue
+        rounds = rec.get("rounds") or []
+        if not rounds:
+            continue
+        merge_rounds(rounds, by_day, by_model, model_day, totals)
+        sessions.append({
+            "id": sid_full[-8:] if sid_full.startswith("dsh:") else sid_full[:8],
+            "sid": sid_full,
+            "title": rec.get("title") or "未命名",
+            "project": rec.get("project") or "",
+            "src": rec.get("src", "wb"),
+            "snap": True,
+            "calls": len(rounds),
+            "start": rec.get("start") or rounds[0][0],
+            "end": rec.get("end") or rounds[-1][0],
+            "rounds": rounds,
+        })
+        restored += 1
+    snap_saved = snapshot_save(snap)
 
     sessions.sort(key=lambda s: s["start"])
 
@@ -755,6 +865,12 @@ def main():
         "sources": (["wb"] if files else []) + (["dsh"] if dsh_sessions else []),
         "todayCost": round(today_cost, 2),
         "archivedSessions": sum(1 for s in sessions if s["project"].startswith("归档 ·")),
+        "snapshot": {
+            "path": SNAPSHOT_PATH,
+            "restored": restored,
+            "sessions": len(snap["sessions"]),
+            "saved": snap_saved,
+        },
         "archiveRoot": ARCHIVE_ROOT if archived_paths else "",
         "audit": audit_scan({session_id_of(p) for p in files}),
         "totals": {
@@ -858,6 +974,11 @@ def main():
             print("      %s  %s  (%s)" % (m["id"][:8], m["title"] or "(无标题)", m["status"]))
     else:
         print("  数据库校验 ✓  %d 个会话 / 未删除 %d 个，日志齐全" % (db["total"], db["active"]))
+    if restored:
+        print("  快照 ✓  从历史快照补回 %d 个会话（日志已不在），共记录 %d 个"
+              % (restored, len(snap["sessions"])))
+    elif not snap_saved:
+        print("  ⚠ 快照没写成功，日志若被删历史统计会丢")
     if not au["orphans"] and not au["duplicates"] and not (db and db["missing"]):
         print("  自检 ✓ 无遗漏、无重复")
     return 0
@@ -997,6 +1118,8 @@ TEMPLATE = r"""<!DOCTYPE html>
   .tg-f{background:#eef1f4;color:#78818c}
   .dash{color:#c3c9d1}
   .zero{color:#c3c9d1;font-weight:500}
+  .snapchip{display:inline-block;padding:0 5px;border-radius:3px;background:var(--bg3,#f1f3f6);
+            color:#6b7280;font-size:10.5px;line-height:15px;vertical-align:1px;cursor:help}
   th small{font-size:10px;font-weight:400;color:#a3aab4;margin-left:1px}
   .detail td{background:#fbfcfd;padding:14px 10px 18px}
   .roundwrap{position:relative}
@@ -1581,7 +1704,8 @@ function renderTable(){
     const r = s.prompt ? 100 * s.hit / s.prompt : 0;
     html += `<tr class="row ${s.src === 'dsh' ? 'row-dsh' : 'row-wb'}" data-id="${s.id}">
       <td class="l ${srcCls(s.src)}"><div class="t1" title="${esc(s.title)}">${esc(s.title)}</div>
-        <div class="t2">${esc(s.project)} · <span class="mono">${s.id}</span></div></td>
+        <div class="t2">${esc(s.project)} · <span class="mono">${s.id}</span>${s.snap
+          ? ' · <span class="snapchip" title="原始日志已不在，这些数字来自历史快照">快照</span>' : ''}</div></td>
       <td class="l" style="color:#6b7280" title="${tsFmt(s.start)}">${tsShort(s.start)}</td>
       <td class="l" style="color:#6b7280" title="${tsFmt(s.end)}">${tsShort(s.end)}</td>
       <td>${s.calls.toLocaleString()}</td>
@@ -1727,7 +1851,7 @@ function computeView(){
       md.out += r[3]; md.credit += r[4]; md.cost += cost;
     });
     sessions.push({
-      id: s.id, title: s.title, project: s.project, src: src,
+      id: s.id, title: s.title, project: s.project, src: src, snap: !!s.snap,
       start: rs[0][0], end: rs[rs.length - 1][0], rounds: rs,
       calls: rs.length, hit: hit, miss: miss, out: out,
       prompt: hit + miss,
