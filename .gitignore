@@ -2,7 +2,8 @@
 token_dashboard.html
 _last_run.log
 wb_snapshot.json
-wb_snapshot.json.tmp
+wb_snapshot.json.bak
+wb_snapshot.json.*.tmp
 
 # 打包缓存（内嵌 Python 的下载与解包目录）
 .cache/

@@ -206,27 +206,49 @@ SNAPSHOT_PATH = (os.environ.get("WBTD_SNAPSHOT")
 
 
 def snapshot_load():
-    """读快照；文件坏了或不存在都当成空快照，不能让工具因此跑不起来。"""
-    try:
-        with open(SNAPSHOT_PATH, encoding="utf-8") as f:
-            obj = json.load(f)
-        if isinstance(obj, dict) and isinstance(obj.get("sessions"), dict):
-            return obj
-    except Exception:
-        pass
+    """读快照。主文件坏了就退回上一次的备份，都读不到才当空快照。
+
+    快照是「日志丢了以后唯一的指望」，所以损坏不能静默变成空：
+    退回 .bak 至少保住上一次的数据，同时打一行提示。
+    """
+    for path in (SNAPSHOT_PATH, SNAPSHOT_PATH + ".bak"):
+        try:
+            with open(path, encoding="utf-8") as f:
+                obj = json.load(f)
+            if isinstance(obj, dict) and isinstance(obj.get("sessions"), dict):
+                if path != SNAPSHOT_PATH:
+                    print("  ⚠ 快照主文件损坏，已退回备份 %s" % os.path.basename(path))
+                return obj
+        except FileNotFoundError:
+            continue
+        except Exception as e:
+            print("  ⚠ 快照读取失败（%s）: %s" % (os.path.basename(path), e))
     return {"version": 1, "sessions": {}}
 
 
 def snapshot_save(obj):
-    """先写临时文件再替换，避免写到一半断电留下半个 JSON。"""
-    tmp = SNAPSHOT_PATH + ".tmp"
+    """写快照：临时文件 → 原子替换 → 留一份 .bak。
+
+    临时文件带 pid，两个实例同时跑也不会互相踩坏；
+    替换前先把旧文件留成 .bak，写坏了还能退回去。
+    """
+    tmp = "%s.%d.tmp" % (SNAPSHOT_PATH, os.getpid())
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+        if os.path.exists(SNAPSHOT_PATH):
+            try:
+                os.replace(SNAPSHOT_PATH, SNAPSHOT_PATH + ".bak")
+            except Exception:
+                pass
         os.replace(tmp, SNAPSHOT_PATH)
         return True
     except Exception as e:
         print("  ⚠ 快照写入失败: %s" % e)
+        try:
+            os.remove(tmp)
+        except Exception:
+            pass
         return False
 
 
