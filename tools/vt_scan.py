@@ -185,6 +185,12 @@ def main():
 
     block = build_block(rows)
     token = os.environ.get("GITHUB_TOKEN", "").strip()
+    if not token:                     # 本地手动跑时用个人令牌，CI 里走 GITHUB_TOKEN
+        try:
+            with open(os.path.expanduser("~/.workbuddy/gh_token"), encoding="utf-8") as f:
+                token = f.read().strip()
+        except OSError:
+            token = ""
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
     if token and repo:
         print("已写入 Release：", update_release_body(token, repo, args.tag, block))
