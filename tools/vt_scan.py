@@ -115,10 +115,12 @@ def build_block(rows):
 
 
 def update_release_body(token, repo, tag, block):
-    """把扫描结果写进 Release 说明，替换掉上一次的块。"""
-    url = "%s/repos/%s/releases/tags/%s" % (GH_BASE, repo, urllib.parse.quote(tag))
+    """把扫描结果写进 Release 说明，替换掉上一次的块。
 
-    def call(method, data=None):
+    注意：GitHub 没有「按 tag 更新」的接口——PATCH /releases/tags/{tag} 会 404。
+    必须先用 tag 查到 release id，再按 id 更新（2026-12-05 踩过）。
+    """
+    def call(url, method="GET", data=None):
         req = urllib.request.Request(
             url, method=method,
             data=json.dumps(data).encode() if data else None,
@@ -128,14 +130,15 @@ def update_release_body(token, repo, tag, block):
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.loads(r.read())
 
-    rel = call("GET")
+    rel = call("%s/repos/%s/releases/tags/%s"
+               % (GH_BASE, repo, urllib.parse.quote(tag)))
     body = rel.get("body") or ""
     if MARK_START in body and MARK_END in body:
         head, rest = body.split(MARK_START, 1)
         body = head + block + rest.split(MARK_END, 1)[1]
     else:
         body = body.rstrip() + "\n\n" + block + "\n"
-    call("PATCH", {"body": body})
+    call("%s/repos/%s/releases/%d" % (GH_BASE, repo, rel["id"]), "PATCH", {"body": body})
     return rel.get("html_url")
 
 
@@ -165,6 +168,26 @@ def main():
         digest, verdict = scan(key, f)
         print("%-45s %s" % (os.path.basename(f), verdict))
         rows.append((os.path.basename(f), digest, verdict))
+
+    # 刚上传的包要过一会儿才有结果，等一轮再补一次，页面上就不用全是「刚提交」
+    if any("刚提交" in v for _n, _d, v in rows):
+        print("等 60 秒让 VirusTotal 出结果…")
+        time.sleep(60)
+        fixed = []
+        for name, digest, verdict in rows:
+            if "刚提交" in verdict:
+                time.sleep(PAUSE)
+                try:
+                    data = vt_get(key, "/files/" + digest)
+                    stats = data["data"]["attributes"].get("last_analysis_stats") or {}
+                    bad = int(stats.get("malicious", 0)) + int(stats.get("suspicious", 0))
+                    total = sum(int(v) for v in stats.values() if isinstance(v, int))
+                    if total:
+                        verdict = ("**%d / %d 报毒**" % (bad, total)) if bad else ("0 / %d 报毒" % total)
+                except Exception:
+                    pass
+            fixed.append((name, digest, verdict))
+        rows = fixed
 
     block = build_block(rows)
     token = os.environ.get("GITHUB_TOKEN", "").strip()
