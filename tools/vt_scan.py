@@ -1,0 +1,180 @@
+# -*- coding: utf-8 -*-
+"""把发行包提交给 VirusTotal，并把扫描链接写进 Release 说明。
+
+为什么要这一步：杀软 0 检测证明不了没有后门，但它能排除「已知恶意软件」，
+而且用户点开链接就能自己看，不需要相信任何人的口头保证。
+
+用法（CI 里由 build-release.yml 调用）：
+
+    VT_API_KEY=... GITHUB_TOKEN=... python tools/vt_scan.py \\
+        --dir release --tag v1.0.1
+
+本地只想看会生成什么表格、不联网：
+
+    python tools/vt_scan.py --dir release --tag v1.0.1 --dry-run
+
+免费 API 限速 4 次/分钟、500 次/天，所以每次请求之间要 sleep。
+"""
+import argparse
+import hashlib
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+VT_BASE = "https://www.virustotal.com/api/v3"
+GH_BASE = "https://api.github.com"
+MARK_START = "<!-- vt-scan:start -->"
+MARK_END = "<!-- vt-scan:end -->"
+PAUSE = 16  # 秒，免费额度 4 次/分钟
+
+
+def sha256_of(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def vt_get(key, path):
+    req = urllib.request.Request(VT_BASE + path, headers={"x-apikey": key})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.loads(r.read())
+
+
+def vt_upload(key, path):
+    boundary = uuid.uuid4().hex
+    name = os.path.basename(path)
+    head = ('--%s\r\nContent-Disposition: form-data; name="file"; filename="%s"\r\n'
+            'Content-Type: application/octet-stream\r\n\r\n' % (boundary, name)).encode("utf-8")
+    tail = ("\r\n--%s--\r\n" % boundary).encode("utf-8")
+    with open(path, "rb") as f:
+        body = head + f.read() + tail
+    req = urllib.request.Request(
+        VT_BASE + "/files", data=body,
+        headers={"x-apikey": key,
+                 "Content-Type": "multipart/form-data; boundary=%s" % boundary})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        return json.loads(r.read())
+
+
+def scan(key, path):
+    """返回 (sha256, 状态文字)。已在库里的直接读统计，否则上传后排队等结果。"""
+    digest = sha256_of(path)
+    try:
+        data = vt_get(key, "/files/" + digest)
+        stats = data["data"]["attributes"].get("last_analysis_stats") or {}
+        bad = int(stats.get("malicious", 0)) + int(stats.get("suspicious", 0))
+        total = sum(int(v) for v in stats.values() if isinstance(v, int))
+        if bad:
+            return digest, "**%d / %d 报毒**" % (bad, total)
+        return digest, "0 / %d 报毒" % total if total else "已收录"
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+
+    vt_upload(key, path)
+    time.sleep(PAUSE)
+    try:
+        data = vt_get(key, "/files/" + digest)
+        stats = data["data"]["attributes"].get("last_analysis_stats") or {}
+        bad = int(stats.get("malicious", 0)) + int(stats.get("suspicious", 0))
+        total = sum(int(v) for v in stats.values() if isinstance(v, int))
+        if total and not bad:
+            return digest, "0 / %d 报毒" % total
+        if bad:
+            return digest, "**%d / %d 报毒**" % (bad, total)
+    except urllib.error.HTTPError:
+        pass
+    return digest, "刚提交，结果几分钟后出"
+
+
+def build_block(rows):
+    lines = [MARK_START,
+             "",
+             "## 病毒扫描",
+             "",
+             "每个包都提交到了 VirusTotal，点开可以看完整报告（引擎数、检出情况、行为分析）。",
+             "",
+             "| 文件 | 结果 | 报告 |",
+             "|---|---|---|"]
+    for name, digest, verdict in rows:
+        lines.append("| `%s` | %s | [查看](https://www.virustotal.com/gui/file/%s) |"
+                     % (name, verdict, digest))
+    lines += ["",
+              "杀软查不出逻辑后门，这份报告只能排除「已知恶意软件」。",
+              "真正能说明问题的是源码：这个项目的包内就是公开仓库里的那些 `.py` 文件，"
+              "没有编译产物，可以逐个对照。",
+              MARK_END]
+    return "\n".join(lines)
+
+
+def update_release_body(token, repo, tag, block):
+    """把扫描结果写进 Release 说明，替换掉上一次的块。"""
+    url = "%s/repos/%s/releases/tags/%s" % (GH_BASE, repo, urllib.parse.quote(tag))
+
+    def call(method, data=None):
+        req = urllib.request.Request(
+            url, method=method,
+            data=json.dumps(data).encode() if data else None,
+            headers={"Authorization": "Bearer " + token,
+                     "Accept": "application/vnd.github+json",
+                     "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read())
+
+    rel = call("GET")
+    body = rel.get("body") or ""
+    if MARK_START in body and MARK_END in body:
+        head, rest = body.split(MARK_START, 1)
+        body = head + block + rest.split(MARK_END, 1)[1]
+    else:
+        body = body.rstrip() + "\n\n" + block + "\n"
+    call("PATCH", {"body": body})
+    return rel.get("html_url")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dir", default="release")
+    ap.add_argument("--tag", required=True)
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args()
+
+    files = sorted(os.path.join(args.dir, f) for f in os.listdir(args.dir)
+                   if f.endswith((".zip", ".tar.gz")))
+    if not files:
+        print("没有待扫描的包")
+        return 0
+
+    key = os.environ.get("VT_API_KEY", "").strip()
+    if not key or args.dry_run:
+        rows = [(os.path.basename(f), sha256_of(f), "（dry-run 未提交）") for f in files]
+        print(build_block(rows))
+        return 0
+
+    rows = []
+    for i, f in enumerate(files):
+        if i:
+            time.sleep(PAUSE)
+        digest, verdict = scan(key, f)
+        print("%-45s %s" % (os.path.basename(f), verdict))
+        rows.append((os.path.basename(f), digest, verdict))
+
+    block = build_block(rows)
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if token and repo:
+        print("已写入 Release：", update_release_body(token, repo, args.tag, block))
+    else:
+        print(block)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

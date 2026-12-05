@@ -159,6 +159,8 @@ jobs:
     needs: [windows, unix]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: assets
@@ -167,6 +169,8 @@ jobs:
         run: |
           mkdir -p release
           find assets -type f \( -name '*.zip' -o -name '*.tar.gz' \) -exec cp {} release/ \;
+          # 校验和：用户可拿来核对下载的文件没有被中间人替换
+          ( cd release && sha256sum *.zip *.tar.gz > SHA256SUMS.txt )
           ls -lh release
           # 一个 Windows 包都没有就别发，免得发出个空 Release
           test -n "$(ls release/*.zip 2>/dev/null)" || { echo "没有 Windows 产物，终止发布"; exit 1; }
@@ -186,6 +190,16 @@ jobs:
             release/*-linux-*.tar.gz
             release/*-macos-arm64.tar.gz
             release/*-macos-x86_64.tar.gz
+            release/SHA256SUMS.txt
           fail_on_unmatched_files: false
           draft: false
           generate_release_notes: false
+
+      # 把包提交 VirusTotal，把链接写回发布说明。
+      # 失败不影响发布——扫描是加分项，不是发布的前提。
+      - name: 提交 VirusTotal 并写回报告链接
+        continue-on-error: true
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/vt_scan.py --dir release --tag "${GITHUB_REF_NAME}"
