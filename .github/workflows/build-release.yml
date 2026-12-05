@@ -78,10 +78,13 @@ jobs:
           # 换成 24.04（glibc 2.39）会白白丢掉一整批用户。
           - os: ubuntu-22.04
             label: linux-x86_64
-          # macOS 双架构：13 是 Intel，14 是 Apple Silicon，二进制不通用
-          - os: macos-13
+          # macOS 双架构：Intel 和 Apple Silicon 的二进制不通用。
+          # 只能用官方「现役」标签：macos-13 / macos-14 已经退役，写了会一直排队
+          # 到超时（2026-12-05 踩过，排 25 分钟一步没动）。
+          # 现役：Intel = macos-15-intel / macos-26-intel；arm64 = macos-15 / macos-latest。
+          - os: macos-15-intel
             label: macos-x86_64
-          - os: macos-14
+          - os: macos-15
             label: macos-arm64
     steps:
       - uses: actions/checkout@v4
