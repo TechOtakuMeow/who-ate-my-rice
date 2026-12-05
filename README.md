@@ -457,7 +457,7 @@ launch.bat           Windows 双击入口
 wb_entry.py          打包产物入口（Linux / macOS，由 build.spec 使用）
 build.spec           PyInstaller 配置：单文件可执行程序
 icon.ico             程序图标
-tools/               辅助脚本：打包、快捷方式、造演示数据、VirusTotal 提交、GitHub 操作、PNG 微调
+tools/               辅助脚本：打包、快捷方式、造演示数据、预览图、GitHub 操作、md 自检、PNG 微调
 packaging/           发行包里的启动脚本与说明（win/ 下是 .bat 模板）
 docs/                README 用的截图
 .github/workflows/   三平台自动构建与发布
