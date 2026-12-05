@@ -4,6 +4,7 @@
 
     python build_dashboard.py
 """
+import base64
 import datetime
 import fnmatch
 import glob
@@ -11,6 +12,7 @@ import json
 import os
 import re
 import sqlite3
+import struct
 import sys
 import tomllib
 from collections import defaultdict
@@ -598,6 +600,35 @@ def collect_dsh_sessions():
     return out
 
 
+def favicon_uri():
+    """从 icon.ico 里切一帧 PNG 出来，内联成 data URI。
+
+    面板必须是单文件、不引用任何外部资源，所以图标只能内联。
+    ICO 里各尺寸的帧本身就是 PNG，按目录表切出来即可，不需要图像库。
+    """
+    try:
+        with open(os.path.join(SRC_DIR, "icon.ico"), "rb") as f:
+            raw = f.read()
+        _res, typ, cnt = struct.unpack_from("<HHH", raw, 0)
+        if typ != 1 or not cnt:
+            return ""
+        frames = {}
+        for i in range(cnt):
+            w, _h, _c, _r, _p, _b, size, off = struct.unpack_from("<BBBBHHII", raw, 6 + i * 16)
+            chunk = raw[off:off + size]
+            if chunk[:8] == b"\x89PNG\r\n\x1a\n":
+                frames[w or 256] = chunk
+        # 64 足够 HiDPI 标签页，再大只是白占体积
+        for want in (64, 48, 32, 256, 16):
+            if want in frames:
+                return "data:image/png;base64," + base64.b64encode(frames[want]).decode()
+        if frames:
+            return "data:image/png;base64," + base64.b64encode(frames[max(frames)]).decode()
+    except Exception:
+        pass
+    return ""
+
+
 def _attr(text):
     """转义进 HTML 属性；换行写成 &#10;，浏览器才会在 title 里分行显示。"""
     out = (str(text).replace("&", "&amp;")
@@ -962,7 +993,8 @@ def main():
     html = (TEMPLATE.replace("__DATA__", payload)
                     .replace("__STAMP__", data["generatedAt"])
                     .replace("__PRICING__", pricing_note)
-                    .replace("__PRICEWARN__", unpriced_badge(pf)))
+                    .replace("__PRICEWARN__", unpriced_badge(pf))
+                    .replace("__FAVICON__", favicon_uri()))
 
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(html)
@@ -1012,6 +1044,7 @@ TEMPLATE = r"""<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>白饭账本 · Token 用量</title>
+<link rel="icon" type="image/png" href="__FAVICON__">
 <style>
   :root{
     --bg:#f6f7f9;
