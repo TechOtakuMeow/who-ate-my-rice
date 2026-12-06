@@ -12,7 +12,7 @@
 
 ---
 
-## 它解决什么问题
+## 🍚 它解决什么问题
 
 WorkBuddy 和 DSH 每次调用都在本地日志里留下用量记录，但散在几十个文件里，工具自己的界面只给一个总数。看不到：
 
@@ -24,7 +24,7 @@ WorkBuddy 和 DSH 每次调用都在本地日志里留下用量记录，但散�
 
 本工具把这些算成一张表。只装一个也能用——只装 WorkBuddy 就只统计它，只装 DSH 则积分相关的内容整块隐去。
 
-## 功能
+## ✨ 功能
 
 **概览卡**（两个工具都有数据时 6 张，只看 DSH 时 4 张）
 
@@ -50,7 +50,7 @@ WorkBuddy 和 DSH 每次调用都在本地日志里留下用量记录，但散�
 
 **数据自检**：页面底部核对扫描根、未统计的日志、重复副本，并与 WorkBuddy 数据库交叉验证（只装 DSH 时跳过）。数字不对先看这里。
 
-## 快速开始
+## 🚀 快速开始
 
 **安装包都在 [Releases 页面](https://github.com/TechOtakuMeow/who-ate-my-rice/releases/latest) 下载**，按下面的表挑一个。
 
@@ -130,11 +130,15 @@ Windows 包里已经带了技能（`skill/` 目录），直接双击 `3-装进AI
 
 </details>
 
-### 源码版
+<details>
+<summary>⌨️ 源码版（直接跑 .py）</summary>
 
 已经 clone 仓库的话，Windows 双击 `launch.bat`，macOS/Linux 运行 `python3 build_dashboard.py`。
 
-### macOS / Linux
+</details>
+
+<details>
+<summary>🍎 macOS / Linux</summary>
 
 从 [Releases](https://github.com/TechOtakuMeow/who-ate-my-rice/releases/latest) 下载可执行版，不用装 Python。按机器选：
 
@@ -167,7 +171,10 @@ xattr -dr com.apple.quarantine ./who-ate-my-rice
 python3 build_dashboard.py
 ```
 
-### 命令行
+</details>
+
+<details>
+<summary>⌨️ 命令行模式</summary>
 
 ```bash
 python build_dashboard.py          # 生成面板
@@ -179,7 +186,9 @@ python update_prices.py            # 检查价格表是否该更新了
 
 > 为什么是 3.11：读价格表用的 `tomllib` 从 3.11 才进标准库。低于这个版本会直接报 `ModuleNotFoundError`。
 
-## 数据从哪来
+</details>
+
+## 🔌 数据从哪来
 
 两个来源各自独立扫描，最后合并成一张表：WorkBuddy 走实时日志和归档目录（下表），DSH 在另一处单独读取（见下一节）。只装一个就只扫一个。
 
@@ -209,7 +218,8 @@ WBTD_EXTRA_ROOTS="D:\备份\wb日志;E:\另一个位置" python build_dashboard.
 
 **不修改、不上传任何日志**，只读。
 
-### DeepSeekHarness（DSH）
+<details>
+<summary>🧭 DeepSeekHarness（DSH）</summary>
 
 本机装了 DSH 的话，它的用量会自动并入同一张面板，明细表里用**蓝色色条 + 淡蓝底色**标出来（绿条绿底是 WorkBuddy）。
 
@@ -223,7 +233,10 @@ WBTD_EXTRA_ROOTS="D:\备份\wb日志;E:\另一个位置" python build_dashboard.
 
 原始记录 `session.v4.jsonl.zstd` 是 zstd 压缩的，Python 3.13 标准库解不了（3.14 才有 `compression.zstd`），所以没碰它——缓存里已经有同样的数字。
 
-## 日志没了怎么办（历史快照）
+</details>
+
+<details>
+<summary>🗂️ 日志没了怎么办（历史快照）</summary>
 
 日志不是永久数据：WorkBuddy 删除会话时会连日志一起清掉，清理软件可能扫走，你也可能手动删。一旦日志消失，那段时间的统计就再也算不出来了。
 
@@ -234,7 +247,10 @@ WBTD_EXTRA_ROOTS="D:\备份\wb日志;E:\另一个位置" python build_dashboard.
 - 换电脑时把这个文件一起带走，历史统计就接得上
 - 想放到别处：`WBTD_SNAPSHOT=路径`
 
-## 数字对不上怎么办
+</details>
+
+<details>
+<summary>🔍 数字对不上怎么办</summary>
 
 面板底部有一块「数据自检」，它自己会去核对三件事，不需要你说明改过什么：
 
@@ -258,13 +274,17 @@ WBTD_EXTRA_ROOTS="D:\备份\wb日志;E:\另一个位置" python build_dashboard.
 
 ```bash
 python build_dashboard.py
+
+</details>
+
 #   扫描根 ✓  C:\Users\you\.workbuddy\projects  (38 个文件)
 #   扫描根 ✓  D:\...\archive  (1 个文件)
 #   数据库校验 ✓  48 个会话 / 未删除 20 个，日志齐全
 #   自检 ✓ 无遗漏、无重复
 ```
 
-## 删除或归档会话，会影响统计吗
+<details>
+<summary>🧹 删除或归档会话，会影响统计吗</summary>
 
 **WorkBuddy：归档不影响。** 归档只是在数据库里改个状态，日志文件原地不动，统计照旧。
 
@@ -276,7 +296,9 @@ python build_dashboard.py
 
 **例外：** 如果 WorkBuddy 后续清理了已删除会话的日志文件，那部分数据也找不回来。自检不会把这种情况报成错误（已删除会话本就允许没有日志）。
 
-## 计费口径（重要）
+</details>
+
+## 💰 计费口径（重要）
 
 这里有两层完全不同的东西，先分清，否则很容易把数字看错。
 
@@ -306,7 +328,8 @@ python build_dashboard.py
 
 页面上**凡是标「元」的都只统计直连模型**，按 `pricing.toml` 的 API 刊例价估算。走按量付费时这就是实付；走厂商订阅或赠送额度时，这只是**等价价值**，不是账单。
 
-### 积分性价比线怎么算
+<details>
+<summary>📐 积分性价比线怎么算</summary>
 
 ```
 平衡点（元/千积分）= 积分部分折算金额 ÷ 该部分积分消耗 × 1000
@@ -317,7 +340,9 @@ python build_dashboard.py
 - 低于这个价买积分 → 比直连划算
 - 高于这个价 → 直接调 API 更省
 
-## 价格表（pricing.toml）
+</details>
+
+## 🏷️ 价格表（pricing.toml）
 
 **单价全部在 `pricing.toml` 里，代码里没有写死任何厂商价。** 加一个模型、改一次价格，都不用碰 Python。
 
@@ -338,7 +363,8 @@ python build_dashboard.py
 
 小众厂商、第三方中转、自建服务都没收录——这类价格因人而异（中转加价、汇率、充值折扣），写死反而误导。**你自己补一条就行**，一分钟的事。
 
-### 加一个模型的完整步骤
+<details>
+<summary>➕ 加一个模型的完整步骤</summary>
 
 1. 打开 `pricing.toml`，复制文件末尾那段的模板；
 2. `match` 填日志里出现的模型名，用 `*` 兜住前缀和后缀；
@@ -361,7 +387,10 @@ source = "https://厂商定价页"
 
 **匹配顺序是个坑**：从上往下试，先命中先用。所以 `glm-5.3-flashx` 必须排在 `glm-5.3-flash` 前面、`glm-5.3-flash` 必须排在 `glm-5.3` 前面，否则会被笼统的规则抢走、按贵的那档计价。文件里已经按这个顺序排好了，你加新条目时留意一下。
 
-### 认不出来的模型会怎样
+</details>
+
+<details>
+<summary>❓ 认不出来的模型会怎样</summary>
 
 显示「未定价」：只统计 token，不计金额，页头右上角出现红色提示「⚠ N 次调用未定价」，鼠标移上去会列出是哪些模型、共多少 token，以及怎么补价格。
 
@@ -375,7 +404,10 @@ python update_prices.py
 
 它会扫本地日志，把「有调用但没价」的模型按调用量列出来，顺带检查每条价格的核对日期（超过 90 天提醒复查）。
 
-### 积分、套餐和钱是什么关系
+</details>
+
+<details>
+<summary>💰 积分、套餐和钱是什么关系</summary>
 
 WorkBuddy 是**套餐订阅制**：买套餐拿到一批积分，调用时扣积分。积分本身不是钱，它的意义是「能抵多少 API 费用」。
 
@@ -395,6 +427,8 @@ WorkBuddy 是**套餐订阅制**：买套餐拿到一批积分，调用时扣积
 
 **订阅套餐有个坑**：Token Plan 明确写着"严禁 API 调用"，只能用在 AI 工具里。拿套餐 Key 写脚本批量跑，账号会被封。这一点跟"按量 API"是两回事。
 
+</details>
+
 ### 价格会过期，怎么办
 
 `update_prices.py` 列出每条价格距今多少天、单价多少、出处在哪，方便你隔一阵子核对一遍。
@@ -405,7 +439,7 @@ WorkBuddy 是**套餐订阅制**：买套餐拿到一批积分，调用时扣积
 
 不放心就让助手只出报告不动文件——说一句「只核对，别改」就行。
 
-## 安全与隐私
+## 🔒 安全与隐私
 
 这个工具会读你的本地日志，所以你有权知道它到底碰了什么。
 
@@ -425,7 +459,7 @@ grep -rnE "\b(requests|urllib|http\.client|socket|ssl|ftplib|smtplib)\b" *.py
 
 杀毒软件 0 检测不等于没有后门——它只匹配已知特征，查不出逻辑后门。真正的保证来自源码：包里的 `.py` 就是仓库里这些文件，没有编译产物，可以逐行对照。**欢迎审计，发现问题请开 issue。**
 
-## 常见问题
+## ❓ 常见问题
 
 **生成的表格是空的？**
 先看页面底部的「数据自检」，它会告诉你是扫描根不对、还是文件位置不对。
@@ -448,7 +482,8 @@ DSH 界面不显示 token 明细，没有能对照的数。判断统计是否完
 **数据会外泄吗？**
 不会。脚本只读本地日志，产物是一个本地 HTML，没有任何网络请求。
 
-## 目录结构
+<details>
+<summary>📁 目录结构</summary>
 
 ```
 build_dashboard.py   主脚本：扫描日志 → 聚合 → 生成 HTML
@@ -467,6 +502,8 @@ docs/                README 截图、让助手核对价格表的说明
 ../archive/          历史会话日志归档（不在仓库内，见「数据从哪来」）
 ```
 
-## License
+</details>
+
+## 📄 License
 
 GPL-3.0-or-later，全文见 [`LICENSE`](LICENSE)。

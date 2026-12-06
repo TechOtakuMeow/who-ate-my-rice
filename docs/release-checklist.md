@@ -9,7 +9,7 @@ GitHub 的 tag 一推就会触发自动构建并直接创建 Release，没有「
 | # | 做什么 | 命令 / 判据 |
 |---|---|---|
 | 1 | 改完、自查完，提交推送 | `git push origin main` |
-| 2 | 版本号定下来，写发布说明 | `docs/releases/<tag>.md`，跑 `tools/check_md.py` |
+| 2 | 版本号定下来，写发布说明 | `docs/releases/<tag>.md`，跑 `tools/check_md.py`；小节用 `📥 下载` / `🆕 本次更新` / `⚠️ 已知限制` 这套标题 |
 | 3 | 打技能包 | `python tools/build_skill_package.py --version X.Y.Z --install` |
 | 4 | **传 SkillHub** | `python ~/.skillhub/skills_store_cli.py publish ~/.workbuddy/skills/who-ate-my-rice --version X.Y.Z --changelog "…"` |
 | 5 | **等审核** | `python tools/skillhub_status.py --expect X.Y.Z` |
