@@ -457,10 +457,4 @@ docs/                README 截图、让助手核对价格表的说明
 
 ## License
 
-**GPL-3.0-or-later**，全文见 `LICENSE`。
-
-自己用、改着用不用管，**分发**才触发义务：转发或打进自己的产品，要提供源码、保留许可文本、不能加额外限制；闭源集成进商业产品不行。
-
-`or-later`＝可自行选择 GPLv3，或 FSF 之后发布的更高版本。
-
-打包与 GPL 兼容：完整版内置的 Python 是 PSF 协议（包内 `python/LICENSE.txt`），Linux/macOS 的 PyInstaller bootloader 有例外条款；源码本就公开，满足「对应源码」要求。
+GPL-3.0-or-later，全文见 [`LICENSE`](LICENSE)。
