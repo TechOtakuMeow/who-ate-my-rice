@@ -6,67 +6,84 @@
 """用 GitHub API 干活，替代「点网页 + 逐字敲」那套。
 
 令牌从环境变量 GH_TOKEN 读；没有就读 ~/.workbuddy/gh_token。
-令牌只授了本仓库，权限范围见 README 的说明。
 
-    python tools/gh.py release-view v1.1.0
-    python tools/gh.py release-edit v1.1.0 --notes-file notes.md [--title "白饭账本 v1.1.0"]
+    python tools/gh.py release-view v1.2.0
+    python tools/gh.py release-edit v1.2.0 --notes-file docs/releases/v1.2.0.md --title "白饭账本 v1.2.0"
+    python tools/gh.py release-delete v1.1.0
     python tools/gh.py ci list
-    python tools/gh.py ci status            # 最近一次
-    python tools/gh.py ci status 12345678   # 指定 run
-    python tools/gh.py ci logs              # 最近一次，打印末尾 80 行
+    python tools/gh.py ci status
     python tools/gh.py ci logs --job publish --tail 120
-    python tools/gh.py ci cancel 12345678
-    python tools/gh.py ci rerun 12345678 [--failed-only]
+    python tools/gh.py ci cancel <run-id>
+    python tools/gh.py ci rerun <run-id> [--failed-only]
 
-Actions secrets 的写入需要 libsodium 加密（X25519 sealed box），
-标准库做不了，所以没提供——换密钥时去网页点一下。
+这是技能 `github-repo-ops` 里那份脚本的同步副本，改的时候两边一起改。
+Actions secrets 的写入需要 libsodium 加密（X25519 sealed box），标准库做不了。
 """
+
 import argparse
 import io
 import json
 import os
+import re
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
 
-REPO = os.environ.get("GH_REPO", "TechOtakuMeow/who-ate-my-rice")
 API = "https://api.github.com"
 TOKEN_FILE = os.path.expanduser("~/.workbuddy/gh_token")
+REPO = None
 
 
 def token():
-    tok = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
-    if tok:
-        return tok.strip()
+    for key in ("GH_TOKEN", "GITHUB_TOKEN"):
+        v = os.environ.get(key)
+        if v:
+            return v.strip()
     try:
         with open(TOKEN_FILE, encoding="utf-8") as f:
             return f.read().strip()
     except OSError:
-        sys.exit("没找到令牌：设置 GH_TOKEN，或写入 %s" % TOKEN_FILE)
+        sys.exit("没找到令牌：设置 GH_TOKEN，或写入 %s\n"
+                 "创建地址 https://github.com/settings/personal-access-tokens/new\n"
+                 "需要 Contents: Read and write；看 CI 再加 Actions: Read and write" % TOKEN_FILE)
 
 
-def call(path, method="GET", data=None, raw=False):
-    """调 API。path 以 / 开头，相对本仓库。"""
+def guess_repo():
+    """从 git remote 推 owner/name。"""
+    try:
+        out = subprocess.run(["git", "remote", "get-url", "origin"],
+                             capture_output=True, text=True, timeout=10).stdout.strip()
+    except Exception:
+        return None
+    m = re.search(r'github\.com[:/]([^/]+)/([^/.]+)', out)
+    return "%s/%s" % (m.group(1), m.group(2)) if m else None
+
+
+def call(path, method="GET", data=None):
     url = path if path.startswith("http") else API + "/repos/%s%s" % (REPO, path)
     body = json.dumps(data).encode() if data is not None else None
     req = urllib.request.Request(url, method=method, data=body, headers={
         "Authorization": "Bearer " + token(),
         "Accept": "application/vnd.github+json",
         "Content-Type": "application/json",
-        "User-Agent": "who-ate-my-rice-tools",
+        "User-Agent": "gh-api-tool",
     })
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             blob = r.read()
-            return blob if raw else (json.loads(blob) if blob else None)
+            return json.loads(blob) if blob else None
     except urllib.error.HTTPError as e:
         detail = e.read()[:300].decode("utf-8", "replace")
-        sys.exit("HTTP %d  %s\n%s" % (e.code, url, detail))
+        hint = ""
+        if e.code == 404 and method == "PATCH":
+            hint = "\n（404 常见于「按 tag 改」的写法：GitHub 没有 PATCH /releases/tags/{tag}，要先 GET 拿 id）"
+        elif e.code == 403:
+            hint = "\n（403 多半是令牌权限不够，检查 Contents / Actions 是否为 Read and write）"
+        sys.exit("HTTP %d  %s\n%s%s" % (e.code, url, detail, hint))
 
-
-# ---------- Release ----------
 
 def release_view(tag):
     rel = call("/releases/tags/" + urllib.parse.quote(tag))
@@ -93,13 +110,11 @@ def release_edit(tag, title=None, notes_file=None):
     print("已更新 %s：%s" % (tag, "、".join(payload)))
 
 
-# ---------- CI ----------
-
 def _runs(limit=10):
     return call("/actions/runs?per_page=%d" % limit)["workflow_runs"]
 
 
-def _pick_run(run_id):
+def _pick(run_id):
     if run_id in (None, "latest"):
         runs = _runs(1)
         if not runs:
@@ -110,7 +125,7 @@ def _pick_run(run_id):
 
 def ci_list(limit=10):
     for r in _runs(limit):
-        print("%-12s %-10s %-9s %-22s %s"
+        print("%-12s %-10s %-9s %-20s %s"
               % (r["id"], r["head_branch"] or r["head_sha"][:7],
                  r["status"] + ("/" + r["conclusion"] if r["conclusion"] else ""),
                  (r["created_at"] or "")[:19].replace("T", " "),
@@ -118,20 +133,21 @@ def ci_list(limit=10):
 
 
 def ci_status(run_id=None):
-    run = _pick_run(run_id)
+    run = _pick(run_id)
     print("run %s  %s/%s  %s" % (run["id"], run["status"],
                                  run.get("conclusion") or "-", run.get("html_url")))
     for job in call("/actions/runs/%s/jobs" % run["id"])["jobs"]:
         mark = {"success": "✓", "failure": "✗", "cancelled": "–"}.get(job.get("conclusion"), "·")
-        print("  %s %-22s %-10s %s" % (mark, job["name"], job.get("conclusion") or job["status"],
-                                       (job.get("started_at") or "")[:19].replace("T", " ")))
+        print("  %s %-22s %-10s %s"
+              % (mark, job["name"], job.get("conclusion") or job["status"],
+                 (job.get("started_at") or "")[:19].replace("T", " ")))
         for step in job.get("steps") or []:
             if step.get("conclusion") in ("failure", "cancelled"):
                 print("      ✗ 步骤失败：%s" % step["name"])
 
 
 def _download_logs(run_id):
-    """日志是重定向到签名 URL 的 zip，先拿 Location 再匿名下载，避免把令牌带给 CDN。"""
+    """日志是重定向到签名 URL 的 zip：先拿 Location 再匿名下载，避免把令牌带给 CDN。"""
     url = "%s/repos/%s/actions/runs/%s/logs" % (API, REPO, run_id)
 
     class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -140,7 +156,7 @@ def _download_logs(run_id):
 
     opener = urllib.request.build_opener(NoRedirect)
     req = urllib.request.Request(url, headers={
-        "Authorization": "Bearer " + token(), "User-Agent": "who-ate-my-rice-tools"})
+        "Authorization": "Bearer " + token(), "User-Agent": "gh-api-tool"})
     try:
         with opener.open(req, timeout=60) as r:
             return r.read()
@@ -153,71 +169,96 @@ def _download_logs(run_id):
 
 
 def ci_logs(run_id=None, job=None, tail=80):
-    run = _pick_run(run_id)
-    blob = _download_logs(run["id"])
-    zf = zipfile.ZipFile(io.BytesIO(blob))
+    run = _pick(run_id)
+    zf = zipfile.ZipFile(io.BytesIO(_download_logs(run["id"])))
     names = sorted(zf.namelist())
     if job:
-        names = [n for n in names if job.lower() in n.lower()]
-        if not names:
-            sys.exit("没有匹配 %r 的日志，可选：\n  %s" % (job, "\n  ".join(sorted(zf.namelist())[:20])))
+        picked = [n for n in names if job.lower() in n.lower()]
+        if not picked:
+            sys.exit("没有匹配 %r 的日志，可选：\n  %s"
+                     % (job, "\n  ".join(names[:20])))
+        names = picked
     for name in names:
         text = zf.read(name).decode("utf-8", "replace")
-        lines = text.splitlines()
         print("=" * 70)
         print(name)
         print("=" * 70)
-        for line in lines[-tail:]:
+        for line in text.splitlines()[-tail:]:
             print(line)
 
 
-def ci_cancel(run_id):
-    call("/actions/runs/%s/cancel" % run_id, "POST", {})
-    print("已请求取消 run %s" % run_id)
+def release_delete(tag, assume_yes=False):
+    """删掉一个 Release，保留 tag。
 
-
-def ci_rerun(run_id, failed_only=False):
-    path = "/actions/runs/%s/%s" % (run_id, "rerun-failed-jobs" if failed_only else "rerun")
-    call(path, "POST", {})
-    print("已请求重跑 run %s%s" % (run_id, "（只跑失败的 job）" if failed_only else ""))
+    GitHub 没有「只关闭下载」的开关：把已发布的 Release 改成 draft 会被**静默忽略**
+    （PATCH 返回 200，draft 仍是 false）。要停掉下载只能删掉整个 Release。
+    删 Release 不影响 tag——GitHub 仍会为 tag 生成源码归档。
+    """
+    rel = call("/releases/tags/%s" % tag)
+    rid = rel.get("id")
+    assets = len(rel.get("assets") or [])
+    if not assume_yes:
+        ans = input("确认删除 Release %s（id=%s，%d 个资产）？tag 会保留 [y/N] "
+                    % (tag, rid, assets)).strip().lower()
+        if ans != "y":
+            print("已取消")
+            return
+    call("/releases/%s" % rid, "DELETE")
+    print("已删除 Release %s：%d 个资产一并消失；tag %s 仍在，源码归档可下载"
+          % (tag, assets, tag))
 
 
 def main():
-    ap = argparse.ArgumentParser(description="GitHub 操作（Release / CI）")
+    global REPO
+    ap = argparse.ArgumentParser(description="GitHub 操作（不需要 gh CLI）")
+    ap.add_argument("--repo", help="owner/name，默认取当前目录的 git remote")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("release-view", help="看某个 tag 的 Release")
+    p = sub.add_parser("release-view")
     p.add_argument("tag")
 
-    p = sub.add_parser("release-edit", help="改 Release 标题或说明")
+    p = sub.add_parser("release-edit")
     p.add_argument("tag")
     p.add_argument("--title")
     p.add_argument("--notes-file")
 
+    p = sub.add_parser("release-delete")
+    p.add_argument("tag")
+    p.add_argument("--yes", action="store_true", help="不询问，直接删")
+
     p = sub.add_parser("ci")
     p.add_argument("action", choices=["list", "status", "logs", "cancel", "rerun"])
     p.add_argument("run_id", nargs="?")
-    p.add_argument("--job", help="只看名字含该关键字的 job 日志")
-    p.add_argument("--tail", type=int, default=80, help="每个 job 打印末尾多少行")
-    p.add_argument("--failed-only", action="store_true", help="rerun 时只跑失败的 job")
-    p.add_argument("--limit", type=int, default=10, help="list 显示多少条")
+    p.add_argument("--job", help="只看名字含该关键字的 job")
+    p.add_argument("--tail", type=int, default=80)
+    p.add_argument("--failed-only", action="store_true")
+    p.add_argument("--limit", type=int, default=10)
 
     a = ap.parse_args()
+    REPO = a.repo or os.environ.get("GH_REPO") or guess_repo()
+    if not REPO:
+        sys.exit("认不出仓库：加 --repo owner/name，或在 git 仓库里运行")
+
     if a.cmd == "release-view":
         release_view(a.tag)
     elif a.cmd == "release-edit":
         release_edit(a.tag, a.title, a.notes_file)
-    else:
-        if a.action == "list":
-            ci_list(a.limit)
-        elif a.action == "status":
-            ci_status(a.run_id)
-        elif a.action == "logs":
-            ci_logs(a.run_id, a.job, a.tail)
-        elif a.action == "cancel":
-            ci_cancel(a.run_id)
-        elif a.action == "rerun":
-            ci_rerun(a.run_id, a.failed_only)
+    elif a.cmd == "release-delete":
+        release_delete(a.tag, a.yes)
+    elif a.action == "list":
+        ci_list(a.limit)
+    elif a.action == "status":
+        ci_status(a.run_id)
+    elif a.action == "logs":
+        ci_logs(a.run_id, a.job, a.tail)
+    elif a.action == "cancel":
+        call("/actions/runs/%s/cancel" % a.run_id, "POST", {})
+        print("已请求取消 run %s" % a.run_id)
+    elif a.action == "rerun":
+        path = "/actions/runs/%s/%s" % (a.run_id,
+                                        "rerun-failed-jobs" if a.failed_only else "rerun")
+        call(path, "POST", {})
+        print("已请求重跑 run %s%s" % (a.run_id, "（只跑失败的 job）" if a.failed_only else ""))
     return 0
 
 

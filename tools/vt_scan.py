@@ -5,24 +5,24 @@
 
 """把发行包提交给 VirusTotal，并把扫描链接写进 Release 说明。
 
-为什么要这一步：杀软 0 检测证明不了没有后门，但它能排除「已知恶意软件」，
-而且用户点开链接就能自己看，不需要相信任何人的口头保证。
+杀软 0 检测证明不了没有后门，但它能排除「已知恶意软件」，而且用户点开链接
+就能自己看，不需要相信任何人的口头保证。
 
-用法（CI 里由 build-release.yml 调用）：
+用法：
 
-    VT_API_KEY=... GITHUB_TOKEN=... python tools/vt_scan.py \\
-        --dir release --tag v1.0.1
+    VT_API_KEY=... python vt_scan.py --dir release --tag v1.2.0
+    python vt_scan.py --dir release --tag v1.2.0 --repo owner/name
+    python vt_scan.py --dir release --tag v1.2.0 --dry-run    # 只看生成的表格
 
-本地只想看会生成什么表格、不联网：
-
-    python tools/vt_scan.py --dir release --tag v1.0.1 --dry-run
-
+写入 Release 需要令牌：GITHUB_TOKEN，或本地 ~/.workbuddy/gh_token。
 免费 API 限速 4 次/分钟、500 次/天，所以每次请求之间要 sleep。
 """
 import argparse
 import hashlib
 import json
 import os
+import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -140,11 +140,23 @@ def update_release_body(token, repo, tag, block):
     return rel.get("html_url")
 
 
+def guess_repo():
+    """从当前目录的 git remote 推 owner/name。"""
+    try:
+        out = subprocess.run(["git", "remote", "get-url", "origin"],
+                             capture_output=True, text=True).stdout.strip()
+    except Exception:
+        return ""
+    m = re.search(r"github\.com[:/]([^/]+/[^/\s]+?)(?:\.git)?$", out)
+    return m.group(1) if m else ""
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default="release")
     ap.add_argument("--tag", required=True)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--repo", help="owner/name，默认取 GITHUB_REPOSITORY 或 git remote")
     args = ap.parse_args()
 
     files = sorted(os.path.join(args.dir, f) for f in os.listdir(args.dir)
@@ -195,7 +207,7 @@ def main():
                 token = f.read().strip()
         except OSError:
             token = ""
-    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    repo = (args.repo or os.environ.get("GITHUB_REPOSITORY", "")).strip() or guess_repo()
     if token and repo:
         print("已写入 Release：", update_release_body(token, repo, args.tag, block))
     else:
