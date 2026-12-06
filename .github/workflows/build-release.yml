@@ -140,7 +140,11 @@ jobs:
           cp packaging/README-unix.txt dist/使用说明.txt
           # 简短 README：完整文档只放 GitHub，包里不塞 README.md
           cp packaging/README.txt dist/README.txt
-          tar -czf "$OUT" -C dist who-ate-my-rice 使用说明.txt README.txt
+          # GPL 要求二进制分发随附许可文本
+          cp LICENSE dist/LICENSE
+          # 让用户的 agent 自己核对价格表用（Windows 包由 build_win_package.py 放进去）
+          cp docs/update-prices-with-agent.md dist/更新价格表.md
+          tar -czf "$OUT" -C dist who-ate-my-rice 使用说明.txt README.txt LICENSE 更新价格表.md
           echo "ASSET=${OUT}" >> "$GITHUB_ENV"
           echo "--- 包内清单 ---"
           tar -tzf "$OUT"

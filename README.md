@@ -389,6 +389,10 @@ WorkBuddy 是**套餐订阅制**：买套餐拿到一批积分，调用时扣积
 
 **这个脚本不联网**——各家价目页结构不一样，自动抓取容易悄悄抓错，不如人工看一眼。所以这个工具的网络行为是：**零**。日志在本机、价格在本机、HTML 也在本机。
 
+不过你有 AI 助手，让它替你翻页最快：把 [`docs/update-prices-with-agent.md`](docs/update-prices-with-agent.md) 整段丢进 WorkBuddy 或 DSH，说一句「按这份文件更新 pricing.toml」。里面写清了每个条目对应的官方价目页、单位换算、匹配顺序的坑，以及「核实不了就不改」的规矩。它只改数字，改完给你一张新旧对照表，你点头才算数。
+
+不放心就让助手只出报告不动文件——说一句「只核对，别改」就行。
+
 ## 安全与隐私
 
 这个工具会读你的本地日志，所以你有权知道它到底碰了什么。
@@ -446,11 +450,21 @@ build.spec           PyInstaller 配置：单文件可执行程序
 icon.ico             程序图标
 tools/               辅助脚本：打包、快捷方式、造演示数据、预览图、GitHub 操作、md 自检、PNG 微调
 packaging/           发行包里的启动脚本与说明（win/ 下是 .bat 模板）
-docs/                README 用的截图
+docs/                README 截图、让助手核对价格表的说明
 .github/workflows/   三平台自动构建与发布
 ../archive/          历史会话日志归档（不在仓库内，见「数据从哪来」）
 ```
 
 ## License
 
-MIT。Windows 完整版内置的 Python 运行时自带 PSF 协议文本（包内 `python/LICENSE.txt`）；Linux / macOS 的单文件程序由 PyInstaller 打包，其 bootloader 例外条款允许以任意协议分发，不影响本项目的 MIT。
+**GPL-3.0-or-later**，全文见根目录 `LICENSE`。
+
+GPL 落到你身上是什么：
+
+- **自己用、改着用**——不用管。改完也不必公开，只有**分发**才触发义务
+- **转发给别人、打进自己的产品**——要同时提供源码、保留许可文本，不能加额外限制
+- **闭源集成进商业产品**——不行
+
+`or-later` 的意思是：你可以按 GPLv3 使用，也可以按 FSF 之后发布的更新版本使用，自行选择。
+
+打包不受影响：Windows 完整版内置的 Python 运行时自带 PSF 协议文本（包内 `python/LICENSE.txt`）；Linux / macOS 的单文件程序由 PyInstaller 打包，其 bootloader 例外条款允许以任意协议分发。两者都与 GPL 兼容。源码公开在 GitHub，满足 GPL 对「对应源码」的要求。

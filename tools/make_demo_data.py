@@ -1,4 +1,8 @@
 # -*- coding: utf-8 -*-
+# 白饭账本 · who-ate-my-rice
+# Copyright (C) 2026 TechOtakuMeow
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """造一份「像真人用出来的」演示数据，用来生成 README 的预览图。
 
 真实用量的样子是：有的天很闲有的天很忙、周末明显掉、偶尔空一天、

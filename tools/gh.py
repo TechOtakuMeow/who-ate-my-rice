@@ -1,4 +1,8 @@
 # -*- coding: utf-8 -*-
+# 白饭账本 · who-ate-my-rice
+# Copyright (C) 2026 TechOtakuMeow
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """用 GitHub API 干活，替代「点网页 + 逐字敲」那套。
 
 令牌从环境变量 GH_TOKEN 读；没有就读 ~/.workbuddy/gh_token。

@@ -1,4 +1,8 @@
 # -*- coding: utf-8 -*-
+# 白饭账本 · who-ate-my-rice
+# Copyright (C) 2026 TechOtakuMeow
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """读 PNG、改像素、重新编码。纯标准库，不依赖 PIL。
 
 用来微调生图产出的图标：形状满意但颜色不对时，直接改像素比重生成可靠。

@@ -1,4 +1,8 @@
 # -*- coding: utf-8 -*-
+# 白饭账本 · who-ate-my-rice
+# Copyright (C) 2026 TechOtakuMeow
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """把发行包提交给 VirusTotal，并把扫描链接写进 Release 说明。
 
 为什么要这一步：杀软 0 检测证明不了没有后门，但它能排除「已知恶意软件」，

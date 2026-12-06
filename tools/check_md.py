@@ -1,4 +1,8 @@
 # -*- coding: utf-8 -*-
+# 白饭账本 · who-ate-my-rice
+# Copyright (C) 2026 TechOtakuMeow
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """按 GitHub 官方语法检查 md 里的表格与折叠块。
 
     python check_md.py README.md docs/releases/v1.1.0.md

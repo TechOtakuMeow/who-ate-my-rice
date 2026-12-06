@@ -11,5 +11,5 @@ https://github.com/TechOtakuMeow/who-ate-my-rice
 第一次用，先看同目录下的「0-使用说明.txt」。
 遇到问题欢迎到 GitHub 的 Issues 反馈。
 
-协议：MIT，见 LICENSE
+协议：GPL-3.0-or-later，全文见 LICENSE
 完整版内置的 Python 运行时自带 PSF 协议，见 python/LICENSE.txt

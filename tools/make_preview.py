@@ -1,4 +1,8 @@
 # -*- coding: utf-8 -*-
+# 白饭账本 · who-ate-my-rice
+# Copyright (C) 2026 TechOtakuMeow
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """一条命令生成 README 的预览图。
 
 之前是「开浏览器 → 点按钮 → 截图 → 手动裁剪」，慢且会带上鼠标指针残影。

@@ -1,4 +1,8 @@
 # -*- coding: utf-8 -*-
+# 白饭账本 · who-ate-my-rice
+# Copyright (C) 2026 TechOtakuMeow
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """重建桌面快捷方式。
 
 PowerShell 的 WScript.Shell 和 cscript 都被安全策略当成高危组件拦了，

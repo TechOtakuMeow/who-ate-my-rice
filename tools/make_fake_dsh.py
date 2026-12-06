@@ -1,4 +1,8 @@
 # -*- coding: utf-8 -*-
+# 白饭账本 · who-ate-my-rice
+# Copyright (C) 2026 TechOtakuMeow
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """造一份假的 DSH 会话缓存，用于冒烟测试「只装 DSH、没装 WorkBuddy」的场景。
 
     python tools/make_fake_dsh.py /tmp/dsh

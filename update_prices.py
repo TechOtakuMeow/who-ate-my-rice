@@ -1,4 +1,8 @@
 # -*- coding: utf-8 -*-
+# 白饭账本 · who-ate-my-rice
+# Copyright (C) 2026 TechOtakuMeow
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 价格表体检：看看 pricing.toml 里哪些价格该重新核对了。
 
@@ -9,6 +13,9 @@
 
 改价格的正确姿势：
     打开 pricing.toml → 照 source 去看官网现价 → 改数字 → 把 updated 改成当天。
+
+懒得逐条翻页的话，把 docs/update-prices-with-agent.md 整段丢给 WorkBuddy / DSH
+这类助手，那边写了每个条目的出处、单位换算和匹配顺序的坑。
 """
 import datetime
 import os

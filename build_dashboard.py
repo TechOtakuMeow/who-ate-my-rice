@@ -1,4 +1,8 @@
 # -*- coding: utf-8 -*-
+# 白饭账本 · who-ate-my-rice
+# Copyright (C) 2026 TechOtakuMeow
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 扫描 ~/.workbuddy/projects 下的会话日志，生成单文件可视化面板 token_dashboard.html。
 

@@ -1,4 +1,8 @@
 # -*- coding: utf-8 -*-
+# 白饭账本 · who-ate-my-rice
+# Copyright (C) 2026 TechOtakuMeow
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """打包产物（Linux / macOS）的入口：生成面板并尝试在浏览器中打开。
 
 源码运行时不需要本文件——直接用 build_dashboard.py 或 launch.bat 即可。

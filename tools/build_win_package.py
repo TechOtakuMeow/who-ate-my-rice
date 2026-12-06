@@ -1,4 +1,8 @@
 # -*- coding: utf-8 -*-
+# 白饭账本 · who-ate-my-rice
+# Copyright (C) 2026 TechOtakuMeow
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """打 Windows 的两个 zip：完整版（内置 Python）和轻量版（用机器上已有的 Python）。
 
 本地用法：
@@ -39,6 +43,11 @@ COMMON = [
     "pricing.toml",
     "icon.ico",
     "LICENSE",
+]
+
+# 额外说明文档：(仓库内路径, 包内文件名)。包内用中文名，用户一眼知道是干什么的。
+COMMON_DOCS = [
+    ("docs/update-prices-with-agent.md", "更新价格表.md"),
 ]
 
 # 启动脚本与使用说明放在 packaging/win/<变体>/ 下，构建时按 GBK 写进包里。
@@ -106,6 +115,13 @@ def copy_common(dest_dir):
         if not os.path.isfile(src):
             raise SystemExit("缺少文件: %s" % src)
         shutil.copy2(src, os.path.join(dest_dir, name))
+    # 说明文档转 UTF-8 BOM：记事本双击打开不乱码
+    for rel, as_name in COMMON_DOCS:
+        src = os.path.join(ROOT, *rel.split("/"))
+        if not os.path.isfile(src):
+            raise SystemExit("缺少文件: %s" % src)
+        text = io.open(src, encoding="utf-8").read().replace("\r\n", "\n")
+        write(os.path.join(dest_dir, as_name), text, encoding="utf-8-sig")
 
 
 def zip_dir(src_dir, out_path):

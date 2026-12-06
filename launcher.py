@@ -1,4 +1,8 @@
 # -*- coding: utf-8 -*-
+# 白饭账本 · who-ate-my-rice
+# Copyright (C) 2026 TechOtakuMeow
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """刷新面板数据并打开浏览器。由「启动.bat」以无窗口方式调用。
 
 找 Python 的顺序（每一级都实跑验证，不只看文件在不在）：
