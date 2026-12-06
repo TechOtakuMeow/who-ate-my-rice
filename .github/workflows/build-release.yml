@@ -173,6 +173,12 @@ jobs:
         with:
           python-version: '3.12'
 
+      # 规矩：先上 SkillHub 过安全审核，过了才发 GitHub。
+      # 这里查公开版本列表——版本不在里面就说明没过审，直接中止，
+      # 免得包已经发出去了才发现审核没过。SkillHub 故障时临时注释这一步，别常态化绕。
+      - name: SkillHub 过审闸门
+        run: python tools/skillhub_status.py --expect "${GITHUB_REF_NAME#v}"
+
       - name: 整理产物
         run: |
           mkdir -p release
