@@ -12,12 +12,14 @@ GitHub 的 tag 一推就会触发自动构建并直接创建 Release，没有「
 | 2 | 版本号定下来，写发布说明 | `docs/releases/<tag>.md`，跑 `tools/check_md.py`；小节用 `📥 下载` / `🆕 本次更新` / `⚠️ 已知限制` 这套标题 |
 | 3 | 打技能包 | `python tools/build_skill_package.py --version X.Y.Z --install` |
 | 4 | **传 SkillHub** | `python ~/.skillhub/skills_store_cli.py publish ~/.workbuddy/skills/who-ate-my-rice --version X.Y.Z --changelog "…"` |
-| 5 | **等审核** | `python tools/skillhub_status.py --expect X.Y.Z` |
+| 5 | **等审核** | `python tools/skillhub_status.py --expect X.Y.Z --wait`（每分钟查一次，一般 3–10 分钟出结果） |
 | 6 | 过了才打 tag | `git tag -a vX.Y.Z -m "…"` + `git push origin vX.Y.Z` |
 | 7 | 等 CI，核对资产 | 5 个平台包 + 1 个技能包；`tools/gh.py` 查 |
 | 8 | 推发布说明、看 VT 与 SkillHub 报告 | `tools/gh.py release-edit`；`tools/vt_scan.py` 会自动把两个审核报告并进同一张表 |
 
 第 5 步退出码 0、且结论是「可以发 GitHub」才往下走。**非 0 就停。**
+
+审核没那么慢，别按半小时估——实测 3–10 分钟。`--wait` 默认 60 秒一查、最多等 15 分钟。
 
 ## 审核没过怎么办
 

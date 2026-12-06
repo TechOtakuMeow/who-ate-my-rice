@@ -8,7 +8,7 @@
 
 ![预览：顶部概览与按天趋势](docs/preview.png)
 
-<sub>截图使用虚构的演示数据。</sub>
+<sub>截图使用虚构的演示数据。当前版本 **v1.2.2**，更新日志见 [Releases](https://github.com/TechOtakuMeow/who-ate-my-rice/releases)。</sub>
 
 ---
 
@@ -56,16 +56,16 @@ WorkBuddy 和 DSH 每次调用都在本地日志里留下用量记录，但散�
 
 ### Windows：两个版本
 
-装了 WorkBuddy 或 DeepSeekHarness 任意一个，**轻量版是默认选择**——75 KB，下载快。
+装了 WorkBuddy 或 DeepSeekHarness 任意一个，**轻量版是默认选择**——157 KB，下载快。
 
 | 版本 | 文件名 | 大小 | 适合谁 |
 |---|---|---|---|
-| **轻量版**（装了 WB 或 DSH 就用这个） | `...-windows-x64-lite.zip` | 75 KB | 启动器自动找 WorkBuddy / DeepSeekHarness 自带的 Python |
+| **轻量版**（装了 WB 或 DSH 就用这个） | `...-windows-x64-lite.zip` | 157 KB | 启动器自动找 WorkBuddy / DeepSeekHarness 自带的 Python |
 | **完整版**（兜底） | `...-windows-x64-full.zip` | 10.5 MB | 自带 3.13 运行时，双击就跑，不依赖任何环境 |
 
 两者功能完全一样，区别只在 Python 从哪来：**轻量版**用你机器上已有的那份（WorkBuddy / DSH 自带，或系统装的），**完整版**自带一份，跟机器上装没装无关。
 
-拿不准选哪个：**装了 WorkBuddy 或 DSH 就先用轻量版**（75 KB，几秒下完）；跑不起来、或者两个都没装，换完整版，一定能用。
+拿不准选哪个：**装了 WorkBuddy 或 DSH 就先用轻量版**（157 KB，几秒下完）；跑不起来、或者两个都没装，换完整版，一定能用。
 
 ### 解压后怎么开始
 
@@ -445,7 +445,9 @@ WorkBuddy 是**套餐订阅制**：买套餐拿到一批积分，调用时扣积
 
 **读**：`~/.workbuddy/projects/**/*.jsonl`、`~/.workbuddy/workbuddy.db`、`~/.dsh/storages/**`。就这些。
 
-**写**：`token_dashboard.html`（面板本身）、`_last_run.log`（上次运行的时间戳）。点「创建桌面快捷方式」时再多一个 `.lnk`。
+**写**：`token_dashboard.html`（面板本身）、`wb_snapshot.json`（历史快照，见折叠里的说明）、`_last_run.log`（上次运行的时间戳）。点「创建桌面快捷方式」时再多一个 `.lnk`。
+
+用技能模式（让 AI 助手代跑）时，读的是同样的几处，产物落在固定目录：Windows `%LOCALAPPDATA%\who-ate-my-rice`，macOS / Linux `~/.local/share/who-ate-my-rice`。放临时目录会被系统清掉，快照就白存了，所以不那样做。
 
 **不碰**：环境变量里的 API Key、浏览器数据、SSH 密钥、系统凭据管理器、注册表。
 
@@ -479,6 +481,12 @@ DSH 界面不显示 token 明细，没有能对照的数。判断统计是否完
 **性价比线每个时间区间数值不一样？**
 正常。不同区间的模型构成、命中率不同，折算出的均价会小幅波动（一般在 ±5% 内）。
 
+**支持 Cursor / Claude Code / 其他工具吗？**
+不支持，目前只解析 WorkBuddy 与 DSH 的日志格式——别家的记录结构不一样，得各写一套解析。想加的话，最有用的第一步是开个 issue 贴一段匿名后的日志样本（把内容换掉、只留结构）。
+
+**安装包和技能，装哪个？**
+同一份代码，两种用法：安装包是「你自己看图表」，技能是「让 AI 助手看完讲给你听」。都装也不冲突，技能读的是同样的日志，产物放在它自己的固定目录。
+
 **数据会外泄吗？**
 不会。脚本只读本地日志，产物是一个本地 HTML，没有任何网络请求。
 
@@ -491,13 +499,18 @@ pricing.toml         价格表：单价、汇率、模型匹配规则（可自�
 update_prices.py     价格体检：提示哪条该复查了（不联网）
 api_cost.py          命令行版：只在终端打印花费明细
 launcher.py          刷新 + 打开浏览器（被 launch.bat 调用，负责找 Python）
-launch.bat           Windows 双击入口
+launch.bat           源码模式下的 Windows 双击入口
 wb_entry.py          打包产物入口（Linux / macOS，由 build.spec 使用）
 build.spec           PyInstaller 配置：单文件可执行程序
 icon.ico             程序图标
-tools/               辅助脚本：打包、快捷方式、造演示数据、预览图、GitHub 操作、md 自检、PNG 微调
-packaging/           发行包里的启动脚本与说明（win/ 下是 .bat 模板）
-docs/                README 截图、让助手核对价格表的说明
+skill/               技能源：SKILL.md + install.py + references（装进 AI 助手用）
+tools/               辅助脚本：打包、技能装配、快捷方式、演示数据、预览图、GitHub 操作、md 自检
+   build_skill_package.py   把 skill/ 装配成可分发 zip，也能装到本机
+   build_win_package.py     Windows 轻量版 / 完整版打包
+   skillhub_status.py       查 SkillHub 上的审核结论（发布闸门）
+   gh.py / vt_scan.py       改 Release、查 CI、提交 VirusTotal
+packaging/           发行包里的启动脚本与说明（win/ 下是 .bat 模板，含 3-装进AI助手）
+docs/                README 截图、发布说明存档、让助手核对价格表的说明
 .github/workflows/   三平台自动构建与发布
 ../archive/          历史会话日志归档（不在仓库内，见「数据从哪来」）
 ```
