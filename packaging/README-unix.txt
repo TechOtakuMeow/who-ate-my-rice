@@ -44,6 +44,20 @@ Linux 用户
     chmod +x ./who-ate-my-rice
 
 
+想让 AI 助手替你读结论
+----------------------
+包里带了一份技能（skill 目录）。装进本机的 AI 助手之后，不用开面板，
+直接问「这个月用了多少 token」「缓存命中率多少」「买积分还是充 API」：
+
+    python3 skill/install.py
+
+它会探测 ~/.workbuddy/skills、~/.qclaw/skills、~/.claude/skills 等位置，
+逐个问你要不要装。认不出的 agent 用 --dest 指定它的技能根目录。
+
+只用 DeepSeekHarness 命令行这类没有技能机制的环境？跳过这一步，直接跑
+程序看图表，数据完全一样。
+
+
 数据从哪来
 ----------
 自动读取本机这两处：

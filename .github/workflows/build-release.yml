@@ -144,7 +144,10 @@ jobs:
           cp LICENSE dist/LICENSE
           # 让用户的 agent 自己核对价格表用（Windows 包由 build_win_package.py 放进去）
           cp docs/update-prices-with-agent.md dist/更新价格表.md
-          tar -czf "$OUT" -C dist who-ate-my-rice 使用说明.txt README.txt LICENSE 更新价格表.md
+          # 技能目录：装进用户的 agent，任何平台通用
+          python tools/build_skill_package.py --version "$VER" --out dist/.skillpkg
+          cp -r dist/.skillpkg/who-ate-my-rice dist/skill
+          tar -czf "$OUT" -C dist who-ate-my-rice 使用说明.txt README.txt LICENSE 更新价格表.md skill
           echo "ASSET=${OUT}" >> "$GITHUB_ENV"
           echo "--- 包内清单 ---"
           tar -tzf "$OUT"

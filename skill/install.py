@@ -37,6 +37,7 @@ CANDIDATES = [
     ("~/.workbuddy/skills", "WorkBuddy / CodeBuddy"),
     ("~/.qclaw/skills", "QClaw / OpenClaw"),
     ("~/.claude/skills", "Claude Code"),
+    ("~/.codebuddy/skills", "CodeBuddy"),
     ("./.workbuddy/skills", "当前目录（项目级）"),
     ("./.claude/skills", "当前目录（项目级）"),
 ]
@@ -79,8 +80,13 @@ def main():
                 roots.append((p, who))
 
     if not roots:
-        print("没探测到任何 agent 的技能目录。")
-        print("确认用的 agent 之后，用 --dest 指定它的技能根目录再跑一次：")
+        print("没探测到任何带技能机制的 agent。")
+        print()
+        print("这不影响使用：直接跑同目录 scripts/build_dashboard.py，")
+        print("或者双击包里的「1-双击启动.bat」，出来的面板一样。")
+        print("差距只是不能让 agent 替你读结论，得自己看图表。")
+        print()
+        print("如果确实装了别的 agent，用 --dest 指定它的技能根目录：")
         print("    python install.py --dest \"~/.某agent/skills\"")
         return 1
 
@@ -104,7 +110,11 @@ def main():
             print("跳过 %s：已经装了（%s），要覆盖加 --force" % (who, read_version(dst)))
             continue
         if not args.yes:
-            ans = input("装到 %s（%s）？[y/N] " % (dst, who)).strip().lower()
+            try:
+                ans = input("装到 %s（%s）？[y/N] " % (dst, who)).strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                print("\n已取消，什么都没改。")
+                return 1
             if ans != "y":
                 print("  跳过")
                 continue

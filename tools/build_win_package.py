@@ -19,6 +19,8 @@ import sys
 import urllib.request
 import zipfile
 
+import build_skill_package as bsp
+
 # 英文版 Windows 的控制台编码是 cp1252，直接 print 中文会 UnicodeEncodeError。
 # GitHub Actions 的 Windows runner 就是这种环境，所以先把输出通道切成 UTF-8。
 for _stream in (sys.stdout, sys.stderr):
@@ -109,7 +111,7 @@ def write(path, text, encoding="utf-8"):
         f.write(text)
 
 
-def copy_common(dest_dir):
+def copy_common(dest_dir, version):
     for name in COMMON:
         src = os.path.join(ROOT, name)
         if not os.path.isfile(src):
@@ -122,6 +124,22 @@ def copy_common(dest_dir):
             raise SystemExit("缺少文件: %s" % src)
         text = io.open(src, encoding="utf-8").read().replace("\r\n", "\n")
         write(os.path.join(dest_dir, as_name), text, encoding="utf-8-sig")
+    copy_skill(dest_dir, version)
+
+
+def copy_skill(dest_dir, version):
+    """把技能目录塞进包里。
+
+    和根目录那几个 .py 是同一份代码的两份拷贝，但都在构建时从仓库现拷，
+    没有人会手工同步。技能里多一个 install.py，用来装进本机装了哪些 agent。
+    """
+    stage = os.path.join(dest_dir, ".skillstage")
+    try:
+        target = bsp.assemble(stage, version)
+        shutil.rmtree(os.path.join(dest_dir, "skill"), ignore_errors=True)
+        shutil.move(target, os.path.join(dest_dir, "skill"))
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
 
 
 def zip_dir(src_dir, out_path):
@@ -150,7 +168,7 @@ def build_bundled(version, out_dir, cache_dir, build_root):
     with zipfile.ZipFile(fetch_runtime(cache_dir)) as z:
         z.extractall(os.path.join(work, "python"))
 
-    copy_common(work)
+    copy_common(work, version)
     copy_launcher(work, "bundled")
 
     out = os.path.join(out_dir, name + ".zip")
@@ -167,7 +185,7 @@ def build_slim(version, out_dir, build_root):
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work, exist_ok=True)
 
-    copy_common(work)
+    copy_common(work, version)
     copy_launcher(work, "slim")
 
     out = os.path.join(out_dir, name + ".zip")
