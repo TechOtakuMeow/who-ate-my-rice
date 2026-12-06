@@ -143,8 +143,6 @@ def build_block(rows, skill_rows=None, skill_zip=None):
              "",
              "## 安全检测",
              "",
-             "前几行是 VirusTotal 对各平台发行包的扫描，最后两行是 SkillHub 对技能包的审核（同一份源码，打包方式不同）。",
-             "",
              "| 文件 | 结果 | 报告 |",
              "|---|---|---|"]
     for name, digest, verdict in rows:
