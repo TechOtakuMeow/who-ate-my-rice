@@ -80,15 +80,20 @@ WorkBuddy 和 DSH 每次调用都在本地日志里留下用量记录，但散�
 
 **推荐用法**：先双击 `1` 跑通，再双击 `2` 在桌面放个图标。之后每天点桌面那个就行，不用再进文件夹。
 
-### 让 agent 自己装（任何平台）
-
-连包都不用解。把技能包（Release 里的 `...-skill-X.Y.Z.zip`，或仓库 `skill/` 目录）丢给你的 AI 助手，说一句「装这个技能」，之后直接问它「这个月用了多少 token」「缓存命中率多少」「买积分划算还是充 API」——它会自己跑出面板给你看。
-
-SkillHub 上直接装：[白饭账本](https://skillhub.cn/skills/who-ate-my-rice)，或命令行 `skillhub install who-ate-my-rice`。
-
 快捷方式只能由第 2 步现场生成——Windows 的 `.lnk` 里存的是绝对路径，解压到哪个目录事先不知道，提前做好换个位置就失效。所以第 2 步是在你的机器上按当前实际位置生成，指哪打哪。
 
 文件夹以后挪了地方，桌面图标会失效，回到新位置重新双击一次 `2` 即可。
+
+### 让 agent 自己装（任何平台）
+
+连包都不用解。两条路都行，挑顺手的：
+
+| 从哪装 | 怎么装 |
+|---|---|
+| **GitHub** | 下 Release 里的 `...-skill-X.Y.Z.zip`（或直接拿仓库 `skill/` 目录），丢给 AI 助手说「装这个技能」 |
+| **SkillHub** | 打开[白饭账本](https://skillhub.cn/skills/who-ate-my-rice)，或命令行 `skillhub install who-ate-my-rice` |
+
+装完直接问它「这个月用了多少 token」「缓存命中率多少」「买积分划算还是充 API」，它会自己跑出面板给你看。
 
 
 ### 点了没反应 / 提示找不到 Python
