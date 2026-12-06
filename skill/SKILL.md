@@ -1,7 +1,7 @@
 ---
 name: who-ate-my-rice
 slug: who-ate-my-rice
-version: 1.2.1
+version: 1.2.2
 displayName: 白饭账本
 summary: 把本机 AI 编程工具的会话日志变成一张离线看板：token 用量、缓存命中率、积分去向、API 花费。
 description: 统计本机 AI 编程工具（WorkBuddy / DeepSeekHarness）的 token 用量、缓存命中率、积分去向与 API 花费，生成一张离线单文件 HTML 看板。当用户问「这个月用了多少 token」「缓存命中率多少」「积分都花在哪了」「买积分划算还是直接充 API」「帮我看看花费 / 用量」时使用。只读本地日志（~/.workbuddy/projects 与 ~/.dsh），不联网、不上传，任何数据不出本机。
@@ -21,7 +21,7 @@ agent_created: true
 
 把 WorkBuddy / DeepSeekHarness 的本地会话日志解析成一张 HTML 看板：token 总量、按天趋势、按模型分布、缓存命中率、积分消耗、直连花费。**纯本地**，请求一个都不发。
 
-版本 **1.2.1**，与 GitHub 仓库 https://github.com/TechOtakuMeow/who-ate-my-rice 同一份代码。协议 GPL-3.0-or-later，见同目录 `LICENSE.txt`。
+版本 **1.2.2**，与 GitHub 仓库 https://github.com/TechOtakuMeow/who-ate-my-rice 同一份代码。协议 GPL-3.0-or-later，见同目录 `LICENSE.txt`。
 
 ## 什么时候用
 
@@ -34,14 +34,19 @@ agent_created: true
 
 ## 怎么跑
 
-```bash
-# 1. 指定输出目录，避免产物写进技能目录
-WBTD_OUT=/tmp/wb python scripts/build_dashboard.py      # macOS / Linux
-set WBTD_OUT=%TEMP%\wb && python scripts\build_dashboard.py   # Windows cmd
+输出目录**必须是固定位置**，不要用临时目录：
 
-# 2. 产物
-/tmp/wb/token_dashboard.html
+```bash
+# Windows（cmd）
+set WBTD_OUT=%LOCALAPPDATA%\who-ate-my-rice && python scripts\build_dashboard.py
+# macOS / Linux
+WBTD_OUT="$HOME/.local/share/who-ate-my-rice" python scripts/build_dashboard.py
+
+# 产物
+<上面那个目录>/token_dashboard.html
 ```
+
+为什么不能用 `/tmp`：`build_dashboard.py` 会在输出目录里写 `wb_snapshot.json`——会话日志被清理或删除后，历史统计靠它补回来。临时目录随时被系统清掉，这份快照就白存了，「日志没了也能补回历史」在技能路径上等于失效。
 
 拿到文件后**用 present_files 打开它**，让用户在预览面板里直接看。用户要留存就告诉路径。
 
@@ -124,7 +129,7 @@ D = json.loads(re.search(r'<script id="data" type="application/json">(.*?)</scri
 
 ## 维护
 
-这份技能是仓库 **v1.2.1** 的快照，`scripts/` 下四个文件（`build_dashboard.py` / `api_cost.py` / `update_prices.py` / `pricing.toml`）与仓库同源。仓库出新版后，把这四个文件覆盖过来即可，`SKILL.md` 里的版本号跟着改。
+这份技能是仓库 **v1.2.2** 的快照，`scripts/` 下四个文件（`build_dashboard.py` / `api_cost.py` / `update_prices.py` / `pricing.toml`）与仓库同源。仓库出新版后，把这四个文件覆盖过来即可，`SKILL.md` 里的版本号跟着改。
 
 ## 许可
 
