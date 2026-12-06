@@ -24,11 +24,11 @@
 
 [meta]
 schema = 1
-updated = "2026-12-04"
+updated = "2026-12-06"
 currency = "CNY"
 # 美元→人民币的快照汇率。离线拿不到实时汇率，用这个固定值折算，界面会标日期。
 usd_cny = 7.20
-usd_cny_date = "2026-12-04"
+usd_cny_date = "2026-12-06"
 
 
 # ============================================================
@@ -45,7 +45,7 @@ currency = "CNY"
 input = 2.0
 cache_hit = 0.57
 output = 7.0
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://bigmodel.cn/pricing"
 
 [models."glm-5.3-flash"]
@@ -55,7 +55,7 @@ currency = "CNY"
 input = 0.8
 cache_hit = 0.23
 output = 2.8
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://bigmodel.cn/pricing"
 
 [models."glm-5.4"]
@@ -65,7 +65,7 @@ currency = "CNY"
 input = 8.0
 cache_hit = 2.0
 output = 28.0
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://bigmodel.cn/pricing"
 
 [models."glm-5.3"]
@@ -75,7 +75,7 @@ currency = "CNY"
 input = 8.0
 cache_hit = 2.0
 output = 28.0
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://bigmodel.cn/pricing"
 
 [models."glm-5.2"]
@@ -85,12 +85,14 @@ currency = "CNY"
 input = 8.0
 cache_hit = 2.0
 output = 28.0
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://bigmodel.cn/pricing"
 
 
 # ============================================================
 # 二、月之暗面 Kimi（platform.kimi.com，国内站人民币价）
+# K2 系列（含 kimi-k2.7-code）官方计划 2026 年 12 月底下线。
+# 条目保留——历史日志里还有这些调用，删了会把旧账算成「未定价」。
 # ============================================================
 
 [models."kimi-k3.1-pro"]
@@ -100,7 +102,7 @@ currency = "CNY"
 input = 13.0
 cache_hit = 1.30
 output = 68.0
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://platform.kimi.com/docs/pricing/chat"
 
 
@@ -115,7 +117,7 @@ currency = "CNY"
 input = 5.0
 cache_hit = 0.30
 output = 20.0
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://platform.minimax.cn/docs/pricing/overview"
 
 [models."minimax-m3.1-flash"]
@@ -125,7 +127,7 @@ currency = "CNY"
 input = 1.0
 cache_hit = 0.10
 output = 4.0
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://platform.minimax.cn/docs/pricing/overview"
 
 
@@ -140,7 +142,7 @@ currency = "CNY"
 input = 7.0
 cache_hit = 0.70
 output = 20.0
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://platform.stepfun.com/docs/zh/guides/pricing/details"
 
 
@@ -156,13 +158,16 @@ currency = "CNY"
 cache_hit = 0
 input = 0
 output = 0
-updated = "2026-12-04"
+updated = "2026-12-06"
 
 
 # ============================================================
 # 六、腾讯混元 Hy（cloud.tencent.com）
 # 同样注意顺序：hy4-flash 要排在 hy4 前面。
-# 腾讯云 TokenHub 2026-12-31 前按刊例价 5 折，这里记刊例价。
+# 腾讯云 TokenHub 有两档限时折扣，都记刊例价，别把折扣价填进来：
+#   Hy4        5 折，至 2026-12-31 23:59
+#   Hy4 flash  5 折，已于 2026-11-30 12:00 结束（现在就是刊例价）
+# 折扣期内实际扣费更低，所以按此表算出的花费会偏高，这是刻意的。
 # ============================================================
 
 [models."hy4-flash"]
@@ -172,7 +177,7 @@ currency = "CNY"
 input = 0.5
 cache_hit = 0.02
 output = 2.0
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://cloud.tencent.com.cn/document/product/213/130055"
 
 [models."hy4"]
@@ -182,7 +187,7 @@ currency = "CNY"
 input = 6.0
 cache_hit = 0.30
 output = 18.0
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://cloud.tencent.com.cn/document/product/213/130055"
 
 
@@ -198,7 +203,7 @@ vendor = "deepseek"
 currency = "CNY"
 peak = { cache_hit = 0.30, input = 9.0, output = 27.0 }
 off = { cache_hit = 0.15, input = 4.5, output = 13.5 }
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/"
 
 [models."deepseek-flash"]
@@ -207,7 +212,7 @@ vendor = "deepseek"
 currency = "CNY"
 peak = { cache_hit = 0.04, input = 2.0, output = 8.0 }
 off = { cache_hit = 0.02, input = 1.0, output = 4.0 }
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/"
 
 
@@ -240,7 +245,7 @@ source = "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/"
 # 这是【抵扣价】，不是购买价——买套餐摊薄后实际单价远低于此。
 # 不是各厂商通用汇率，勿用于换算厂商侧积分。
 credit_price_cny = 0.05
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://cloud.tencent.com/document/product/1823/133811"
 note = "WorkBuddy 套餐积分抵扣价（非购买价），与厂商 API 刊例价一致；各厂商自己的积分/订阅（CodingPlan 等）不适用，腾讯云 Token Plan 积分亦不可互换"
 
@@ -259,7 +264,7 @@ currency = "CNY"
 input = 20.0
 cache_hit = 2.0
 output = 100.0
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://platform.kimi.com/docs/pricing/chat"
 
 [models."kimi-k2.7-code"]
@@ -269,7 +274,7 @@ currency = "CNY"
 input = 6.5
 cache_hit = 1.30
 output = 27.0
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://platform.kimi.com/docs/pricing/chat"
 
 [models."minimax-m3"]
@@ -279,7 +284,7 @@ currency = "CNY"
 input = 4.2
 cache_hit = 0.84
 output = 16.8
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://platform.minimax.cn/docs/pricing/overview"
 
 [models."mimo-v2.6-flash"]
@@ -289,7 +294,7 @@ currency = "CNY"
 input = 1.0
 cache_hit = 0.02
 output = 2.0
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://mimo.mi.com/docs/zh-CN/price/pay-as-you-go"
 
 [models."mimo-v2.6-pro-ultraspeed"]
@@ -299,7 +304,7 @@ currency = "CNY"
 input = 30.0
 cache_hit = 0.25
 output = 60.0
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://mimo.mi.com/docs/zh-CN/price/pay-as-you-go"
 
 [models."mimo-v2.6-pro-std"]
@@ -309,19 +314,20 @@ currency = "CNY"
 input = 3.0
 cache_hit = 0.025
 output = 6.0
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://mimo.mi.com/docs/zh-CN/price/pay-as-you-go"
 
 [models."minimax-m3-pay"]
-# 官方价目页只有 MiniMax-M3，没有 m3-pay 这个写法。
-# 按「前缀同族 → M3 标准档」推定；若实际走的是优先服务，应为标准价 1.5 倍。
+# 官方价目页没有 m3-pay 这个写法，按「优先服务」处理。
+# 2026-12-06 核对：官方已明确优先服务（service_tier=priority）按标准价 1.5 倍计费，
+# M3 ≤512k 档标准价 4.20 / 0.84 / 16.80 → 优先 6.30 / 1.26 / 25.20。
 match = ["minimax-m3-pay"]
 vendor = "minimax"
 currency = "CNY"
-input = 4.2
-cache_hit = 0.84
-output = 16.8
-updated = "2026-12-04"
+input = 6.3
+cache_hit = 1.26
+output = 25.2
+updated = "2026-12-06"
 source = "https://platform.minimax.cn/docs/pricing/overview"
 
 [models."hy3"]
@@ -331,7 +337,7 @@ currency = "CNY"
 input = 1.0
 cache_hit = 0.25
 output = 4.0
-updated = "2026-12-04"
+updated = "2026-12-06"
 source = "https://cloud.tencent.com.cn/document/product/213/130055"
 
 
@@ -350,7 +356,7 @@ source = "https://cloud.tencent.com.cn/document/product/213/130055"
 # input = 0               # 未命中缓存的输入单价
 # cache_hit = 0           # 命中缓存；厂商不支持缓存就写和 input 一样
 # output = 0
-# updated = "2026-12-04"  # 你核对的日期
+# updated = "2026-12-06"  # 你核对的日期
 # source = "https://厂商定价页"
 #
 # 下面两条是国际渠道的写法示例，数字仅示范格式，用前请按官网核实。
@@ -363,7 +369,7 @@ source = "https://cloud.tencent.com.cn/document/product/213/130055"
 # input = 2.5
 # cache_hit = 1.25
 # output = 10.0
-# updated = "2026-12-04"
+# updated = "2026-12-06"
 # source = "https://openai.com/api/pricing/"
 
 # [models."anthropic-sonnet"]
@@ -373,7 +379,7 @@ source = "https://cloud.tencent.com.cn/document/product/213/130055"
 # input = 3.0
 # cache_hit = 0.30
 # output = 15.0
-# updated = "2026-12-04"
+# updated = "2026-12-06"
 # source = "https://www.anthropic.com/pricing"
 
 
