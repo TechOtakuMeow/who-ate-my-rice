@@ -141,7 +141,7 @@ def build_block(rows, skill_rows=None, skill_zip=None):
     """
     lines = [MARK_START,
              "",
-             "## 安全检测",
+             "## 🛡️ 安全检测",
              "",
              "| 文件 | 结果 | 报告 |",
              "|---|---|---|"]

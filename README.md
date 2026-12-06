@@ -102,7 +102,7 @@ Windows 包里已经带了技能（`skill/` 目录），直接双击 `3-装进AI
 轻量版不带 Python，靠找机器上已有的那份。展开看它到底在找什么、哪些情况会失效。
 
 <details>
-<summary>查找顺序与常见故障（点开）</summary>
+<summary>🔧 查找顺序与常见故障（点开）</summary>
 
 **按下面的顺序找，每一级都实际跑一次 `import tomllib` 验证，不只看文件在不在：**
 
