@@ -169,6 +169,10 @@ jobs:
         with:
           path: assets
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: 整理产物
         run: |
           mkdir -p release
@@ -176,6 +180,13 @@ jobs:
           ls -lh release
           # 一个 Windows 包都没有就别发，免得发出个空 Release
           test -n "$(ls release/*.zip 2>/dev/null)" || { echo "没有 Windows 产物，终止发布"; exit 1; }
+
+      - name: 打技能包
+        run: |
+          VER="${GITHUB_REF_NAME:-v0.0.0-dev}"
+          python tools/build_skill_package.py --version "$VER" --out release
+          # 技能包是给用户的 agent 自己装的，任何平台通用；缺了不影响主包，但要能看见
+          ls -lh release/*-skill-*.zip
 
       # 不删同名旧 Release：实测 `gh release delete` 在这套权限下会静默失败，
       # 而且删了之后重建会把人工写好的发布说明清空。改为「同名资产覆盖」——
@@ -192,6 +203,7 @@ jobs:
             release/*-linux-*.tar.gz
             release/*-macos-arm64.tar.gz
             release/*-macos-x86_64.tar.gz
+            release/*-skill-*.zip
           fail_on_unmatched_files: false
           draft: false
           generate_release_notes: false

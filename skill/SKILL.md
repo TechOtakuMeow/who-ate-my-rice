@@ -1,0 +1,131 @@
+---
+name: who-ate-my-rice
+slug: who-ate-my-rice
+version: 1.2.0
+displayName: 白饭账本
+summary: 把本机 AI 编程工具的会话日志变成一张离线看板：token 用量、缓存命中率、积分去向、API 花费。
+description: 统计本机 AI 编程工具（WorkBuddy / DeepSeekHarness）的 token 用量、缓存命中率、积分去向与 API 花费，生成一张离线单文件 HTML 看板。当用户问「这个月用了多少 token」「缓存命中率多少」「积分都花在哪了」「买积分划算还是直接充 API」「帮我看看花费 / 用量」时使用。只读本地日志（~/.workbuddy/projects 与 ~/.dsh），不联网、不上传，任何数据不出本机。
+tags:
+  - token-usage
+  - cache-hit
+  - dashboard
+  - offline
+  - workbuddy
+  - deepseek-harness
+license: GPL-3.0-or-later
+homepage: https://github.com/TechOtakuMeow/who-ate-my-rice
+agent_created: true
+---
+
+# 白饭账本（who-ate-my-rice）
+
+把 WorkBuddy / DeepSeekHarness 的本地会话日志解析成一张 HTML 看板：token 总量、按天趋势、按模型分布、缓存命中率、积分消耗、直连花费。**纯本地**，请求一个都不发。
+
+版本 **1.2.0**，与 GitHub 仓库 https://github.com/TechOtakuMeow/who-ate-my-rice 同一份代码。协议 GPL-3.0-or-later，见同目录 `LICENSE.txt`。
+
+## 什么时候用
+
+- 用户问自己的 token 用量、按天/按模型分布、哪个模型吃得多
+- 问缓存命中率，或「为什么这么贵 / 缓存起了多少作用」
+- 问积分花到哪了、直连花了多少钱
+- 问「买套餐积分划算，还是直接充 API 划算」
+
+不适用：厂商账单核对（面板算的是按刊例价的估值，不是账单）、别人机器上的数据、云端数据。
+
+## 怎么跑
+
+```bash
+# 1. 指定输出目录，避免产物写进技能目录
+WBTD_OUT=/tmp/wb python scripts/build_dashboard.py      # macOS / Linux
+set WBTD_OUT=%TEMP%\wb && python scripts\build_dashboard.py   # Windows cmd
+
+# 2. 产物
+/tmp/wb/token_dashboard.html
+```
+
+拿到文件后**用 present_files 打开它**，让用户在预览面板里直接看。用户要留存就告诉路径。
+
+脚本只需要 Python 3.11+ 标准库，不装任何依赖。没有日志时会报错并**列出查过的路径**，把这段原样转给用户，别自己猜「你可能没装 WorkBuddy」。
+
+快速看数字（不想开页面时）：
+
+```bash
+WBTD_PRICING=scripts/pricing.toml python scripts/api_cost.py
+```
+
+## 生成之后怎么答
+
+**别只丢一个链接。** HTML 里的数据是结构化的，先把它读出来再用文字给结论：
+
+```python
+# HTML 里有 <script id="data" type="application/json">{...}</script>
+import json, re
+html = open("/tmp/wb/token_dashboard.html", encoding="utf-8").read()
+D = json.loads(re.search(r'<script id="data" type="application/json">(.*?)</script>',
+                         html, re.S).group(1))
+```
+
+字段都是 camelCase：
+
+| 字段 | 内容 |
+| --- | --- |
+| `totals` | `calls` / `prompt` / `hit` / `miss` / `out` / `credit` / `cost` / `costFull` |
+| `byDay` | 数组，每项 `{d, prompt, hit, miss, out, credit, cost, costDirect, calls}` |
+| `byModel` | 数组，每项 `{model, prompt, hit, miss, out, credit, cost, kind, calls}`，`kind` 是 `credit` / `direct` |
+| `sessions` | 数组，每项含 `title` / `project` / `prompt` / `credit` / `cost` / `start` / `end` |
+
+`cost` 是**按刊例价折算的全部用量金额**（积分那部分也算在里面，代表「值多少钱」）；`costFull` 是假设完全无缓存的同一批用量；直连实付要把 `kind == "direct"` 的条目加起来。
+
+回答至少覆盖四件事，顺序别乱：
+
+1. **总量**：输入/输出 token、总花费、区间（近 7 天 / 30 天 / 全部）
+2. **缓存**：命中 M ÷ 输入 M = 命中率；顺带说「如果没有缓存要多花多少」
+3. **去向**：积分走掉的量 vs 直连实付的量，各自对应哪些模型
+4. **结论**：用户问的是性价比就按下一节算
+
+## 性价比怎么答（最容易答错的地方）
+
+口径细节见 `references/verdicts.md`，这里只记铁律：
+
+- **积分是套餐积分，1 积分抵 0.05 元 API 用量**——这是**抵扣价**，不是购买成本。套餐摊薄后每积分实际单价远低于 0.05 元
+- 所以面板算的「积分折算 X 元」＝**这批用量值多少钱**，不是你花了多少钱
+- 页面里标「元」的数字**只统计直连模型**（自有 Key 按量付费）；积分部分折算是估值
+- 「积分性价比线」＝积分部分折算金额 ÷ 该部分积分消耗 × 1000（元/千积分）。买套餐的单价**低于**这条线才划算
+- 腾讯云 Token Plan 的积分 ≠ WorkBuddy 积分，不可换算；厂商订阅（CodingPlan 等）不在这张表里
+- 未定价的模型只统计 token，不计金额；页头有红色提示，别把它当成 0 花费
+
+拿不准就照实说「面板算的是估值，账单要看你实付的套餐费」。
+
+## 价格表
+
+`scripts/pricing.toml` 是唯一价格来源，7 家 22 条，每条带出处与核对日期。**工具不联网，价格不会自己更新。**
+
+- 想查哪条过期了：`python scripts/update_prices.py --no-scan`
+- 要更新价格：把 `references/update-prices.md` 整段交给用户那个**能联网**的 agent，它按出处核对后改 `pricing.toml`
+- 日志里有、价格表里没有的模型：`update_prices.py` 会按调用量列出来，是补价格的首选目标
+
+**不要**自己联网抓价格再写进去，也不要凭印象填数字。猜一个看着合理的价，比留「未定价」更糟。
+
+## 排错
+
+| 现象 | 原因与做法 |
+| --- | --- |
+| 报 `ModuleNotFoundError: tomllib` | Python < 3.11，让用户升级 |
+| 找不到任何日志 | 报错里会列出查过的路径；装了 WorkBuddy 却没日志，多半是刚装还没聊过 |
+| 只在 DSH 上用过 | 需读 `~/.dsh/storages/session_projcache/sessions/`；DSH 只有会话级累计，明细固定 1 轮 |
+| 数字比预期少 | 会话被删或日志被清理时会少；有 `wb_snapshot.json` 的话会自动补回并标「快照」 |
+| 出现「未定价」 | 价格表没这条模型，只统计 token |
+
+## 边界
+
+- 只读 `~/.workbuddy/projects/**/*.jsonl`、`~/.workbuddy/workbuddy.db`、`~/.dsh/storages/**`；写只写产物 HTML 和 `wb_snapshot.json`
+- 不碰环境变量里的 Key、浏览器数据、SSH 密钥、注册表
+- 不联网。用户问「能不能上传到云端对比」——不能，这是它的卖点
+
+## 维护
+
+这份技能是仓库 **v1.2.0** 的快照，`scripts/` 下四个文件（`build_dashboard.py` / `api_cost.py` / `update_prices.py` / `pricing.toml`）与仓库同源。仓库出新版后，把这四个文件覆盖过来即可，`SKILL.md` 里的版本号跟着改。
+
+## 许可
+
+GPL-3.0-or-later。二次分发必须随附 `LICENSE.txt` 与源码去向（https://github.com/TechOtakuMeow/who-ate-my-rice）。
