@@ -128,37 +128,33 @@ def fetch_skillhub_reports(slug, version, timeout=15):
     return sorted(out)
 
 
-def build_block(rows, skill_rows=None, skill_zip=None):
-    """VT 表格 + 技能包那一行（SkillHub 的安全审核结论）。
+LAB_NAMES = {"keen": "科恩实验室", "sanbu": "云顶实验室"}
 
-    技能包不在 VirusTotal 里单列，它和平台包同一份源码；把 SkillHub 两个引擎的
-    结论放同一张表，用户在一处就能看完所有扫描。
+
+def build_block(rows, skill_rows=None, skill_zip=None):
+    """安全检测表：VirusTotal 扫发行包，SkillHub 两个实验室审技能包。
+
+    注意：sanbu 的报告链接是带签名的临时地址，含云厂商 Secret ID。
+    **这个块只能通过 API 写进 Release 正文，不能提交进仓库**——写进 git 会被
+    GitHub 的 push protection 当成泄露密钥拒推。仓库里的 docs/releases/*.md
+    用脱敏版本，两者内容一致只差这一条链接。
     """
     lines = [MARK_START,
              "",
-             "## VirusTotal",
+             "## 安全检测",
+             "",
+             "前几行是 VirusTotal 对各平台发行包的扫描，最后两行是 SkillHub 对技能包的审核（同一份源码，打包方式不同）。",
              "",
              "| 文件 | 结果 | 报告 |",
              "|---|---|---|"]
     for name, digest, verdict in rows:
-        lines.append("| `%s` | %s | [查看](https://www.virustotal.com/gui/file/%s) |"
+        lines.append("| `%s` | VirusTotal %s | [查看](https://www.virustotal.com/gui/file/%s) |"
                      % (name, verdict, digest))
-    if skill_rows:
-        verd = " · ".join("%s %s" % (n, t) for n, _s, t, _l in skill_rows)
-        # sanbu 的报告是带签名的临时地址（q-signature），写进仓库会被 GitHub 的
-        # push protection 当成泄露密钥拦下；这类链接一律换成 SkillHub 页面。
-        page = "%s/skills/%s" % (SKILLHUB_WEB, SKILLHUB_SLUG)
-        parts = []
-        for n, _s, _t, l in skill_rows:
-            if not l:
-                parts.append(n)
-            elif "q-signature=" in l:
-                parts.append(n)          # 见上面注释：不直链，末尾统一给 SkillHub 页面
-            else:
-                parts.append("[%s](%s)" % (n, l))
-        links = " · ".join(parts) + " · [SkillHub](%s)" % page
-        lines.append("| `%s`（SkillHub 安全审核） | %s | %s |"
-                     % (skill_zip or "技能包", verd, links))
+    for name, _status, text, link in (skill_rows or []):
+        lab = LAB_NAMES.get(name, name)
+        lines.append("| `%s` · %s | %s | %s |"
+                     % (skill_zip or "技能包", lab, text,
+                        "[查看](%s)" % link if link else "—"))
     lines.append(MARK_END)
     return "\n".join(lines)
 
