@@ -48,6 +48,8 @@ def assemble(stage, version):
     os.makedirs(os.path.join(target, "scripts"))
 
     shutil.copy2(os.path.join(SKILL_SRC, "SKILL.md"), os.path.join(target, "SKILL.md"))
+    # 跨 agent 安装器：装到 ~/.workbuddy / ~/.qclaw / ~/.claude 等技能目录
+    shutil.copy2(os.path.join(SKILL_SRC, "install.py"), os.path.join(target, "install.py"))
     # 技能市场按扩展名白名单收文件，无后缀的 LICENSE 会被 400 拒掉，改名成 .txt
     shutil.copy2(os.path.join(ROOT, "LICENSE"), os.path.join(target, "LICENSE.txt"))
 

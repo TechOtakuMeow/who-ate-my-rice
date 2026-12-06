@@ -48,7 +48,7 @@ WBTD_OUT="$HOME/.local/share/who-ate-my-rice" python scripts/build_dashboard.py
 
 为什么不能用 `/tmp`：`build_dashboard.py` 会在输出目录里写 `wb_snapshot.json`——会话日志被清理或删除后，历史统计靠它补回来。临时目录随时被系统清掉，这份快照就白存了，「日志没了也能补回历史」在技能路径上等于失效。
 
-拿到文件后**用 present_files 打开它**，让用户在预览面板里直接看。用户要留存就告诉路径。
+拿到文件后**打开给用户看**：WorkBuddy / CodeBuddy 用 `present_files`，其它环境用你手里的文件打开方式（命令行的给出路径，有预览面板的就嵌入）。用户要留存就把路径告诉他。
 
 脚本只需要 Python 3.11+ 标准库，不装任何依赖。没有日志时会报错并**列出查过的路径**，把这段原样转给用户，别自己猜「你可能没装 WorkBuddy」。
 
@@ -57,6 +57,20 @@ WBTD_OUT="$HOME/.local/share/who-ate-my-rice" python scripts/build_dashboard.py
 ```bash
 WBTD_PRICING=scripts/pricing.toml python scripts/api_cost.py
 ```
+
+## 装到别的 agent（不限 WorkBuddy）
+
+技能的布局是通用的：`SKILL.md`（YAML 头里 `name` / `description` 是各家都认的）＋ `references/` ＋ `scripts/`。只有**安装位置**各家不同。
+
+```bash
+python install.py            # 探测本机已装的 agent，逐个问要不要装
+python install.py --list     # 只看探测到哪些
+python install.py --dest "~/.某agent/skills"   # 认不出时手指定
+```
+
+探测的位置：`~/.workbuddy/skills`、`~/.qclaw/skills`、`~/.claude/skills`，以及当前目录下的项目级 `.workbuddy/skills` / `.claude/skills`。
+
+**没有技能机制的 agent（例如只跑 DeepSeekHarness 命令行）不用装技能**：直接用 `scripts/build_dashboard.py`，效果一样，只是要自己敲命令、自己看图表。
 
 ## 生成之后怎么答
 
