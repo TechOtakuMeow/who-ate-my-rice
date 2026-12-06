@@ -84,7 +84,7 @@ WorkBuddy 和 DSH 每次调用都在本地日志里留下用量记录，但散�
 
 连包都不用解。把技能包（Release 里的 `...-skill-X.Y.Z.zip`，或仓库 `skill/` 目录）丢给你的 AI 助手，说一句「装这个技能」，之后直接问它「这个月用了多少 token」「缓存命中率多少」「买积分划算还是充 API」——它会自己跑出面板给你看。
 
-SkillHub 上也能直接装：搜 `who-ate-my-rice`。
+SkillHub 上直接装：[白饭账本](https://skillhub.cn/skills/who-ate-my-rice)，或命令行 `skillhub install who-ate-my-rice`。
 
 快捷方式只能由第 2 步现场生成——Windows 的 `.lnk` 里存的是绝对路径，解压到哪个目录事先不知道，提前做好换个位置就失效。所以第 2 步是在你的机器上按当前实际位置生成，指哪打哪。
 
