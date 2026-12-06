@@ -98,7 +98,42 @@ def scan(key, path):
     return digest, "刚提交，结果几分钟后出"
 
 
-def build_block(rows):
+SKILLHUB_HOST = "https://api.skillhub.cn"
+SKILLHUB_SLUG = "who-ate-my-rice"
+SKILLHUB_WEB = "https://skillhub.cn"
+
+
+def fetch_skillhub_reports(slug, version, timeout=15):
+    """取 SkillHub 的安全审核结论（每个引擎一条）。取不到就返回空表，不阻断发布。"""
+    url = "%s/api/v1/skills/%s" % (SKILLHUB_HOST, slug)
+    req = urllib.request.Request(url, headers={"Accept": "application/json",
+                                               "X-SkillHub-Caller": "cli"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            d = json.loads(r.read().decode("utf-8") or "{}")
+    except Exception as e:                                    # noqa: BLE001
+        print("SkillHub 报告取不到（不影响发布）：%s" % e)
+        return []
+    got = (d.get("latestVersion") or {}).get("version") or ""
+    if version and got and got.lstrip("v") != version.lstrip("v"):
+        print("SkillHub 最新版本是 %s，不是 %s，跳过报告" % (got, version))
+        return []
+    out = []
+    for name, rep in (d.get("securityReports") or {}).items():
+        rep = rep or {}
+        status = rep.get("status") or "unknown"
+        text = rep.get("statusText") or status
+        link = rep.get("reportUrl") or ""
+        out.append((name, status, text, link))
+    return sorted(out)
+
+
+def build_block(rows, skill_rows=None, skill_zip=None):
+    """VT 表格 + 技能包那一行（SkillHub 的安全审核结论）。
+
+    技能包不在 VirusTotal 里单列，它和平台包同一份源码；把 SkillHub 两个引擎的
+    结论放同一张表，用户在一处就能看完所有扫描。
+    """
     lines = [MARK_START,
              "",
              "## VirusTotal",
@@ -108,6 +143,22 @@ def build_block(rows):
     for name, digest, verdict in rows:
         lines.append("| `%s` | %s | [查看](https://www.virustotal.com/gui/file/%s) |"
                      % (name, verdict, digest))
+    if skill_rows:
+        verd = " · ".join("%s %s" % (n, t) for n, _s, t, _l in skill_rows)
+        # sanbu 的报告是带签名的临时地址（q-signature），写进仓库会被 GitHub 的
+        # push protection 当成泄露密钥拦下；这类链接一律换成 SkillHub 页面。
+        page = "%s/skills/%s" % (SKILLHUB_WEB, SKILLHUB_SLUG)
+        parts = []
+        for n, _s, _t, l in skill_rows:
+            if not l:
+                parts.append(n)
+            elif "q-signature=" in l:
+                parts.append(n)          # 见上面注释：不直链，末尾统一给 SkillHub 页面
+            else:
+                parts.append("[%s](%s)" % (n, l))
+        links = " · ".join(parts) + " · [SkillHub](%s)" % page
+        lines.append("| `%s`（SkillHub 安全审核） | %s | %s |"
+                     % (skill_zip or "技能包", verd, links))
     lines.append(MARK_END)
     return "\n".join(lines)
 
@@ -168,7 +219,8 @@ def main():
     key = os.environ.get("VT_API_KEY", "").strip()
     if not key or args.dry_run:
         rows = [(os.path.basename(f), sha256_of(f), "（dry-run 未提交）") for f in files]
-        print(build_block(rows))
+        print(build_block(rows, fetch_skillhub_reports(SKILLHUB_SLUG, args.tag),
+                          "who-ate-my-rice-skill-%s.zip" % args.tag.lstrip("v")))
         return 0
 
     rows = []
@@ -199,7 +251,9 @@ def main():
             fixed.append((name, digest, verdict))
         rows = fixed
 
-    block = build_block(rows)
+    skill_rows = fetch_skillhub_reports(SKILLHUB_SLUG, args.tag)
+    skill_zip = "who-ate-my-rice-skill-%s.zip" % args.tag.lstrip("v")
+    block = build_block(rows, skill_rows, skill_zip)
     token = os.environ.get("GITHUB_TOKEN", "").strip()
     if not token:                     # 本地手动跑时用个人令牌，CI 里走 GITHUB_TOKEN
         try:

@@ -15,7 +15,7 @@ GitHub 的 tag 一推就会触发自动构建并直接创建 Release，没有「
 | 5 | **等审核** | `python tools/skillhub_status.py --expect X.Y.Z` |
 | 6 | 过了才打 tag | `git tag -a vX.Y.Z -m "…"` + `git push origin vX.Y.Z` |
 | 7 | 等 CI，核对资产 | 5 个平台包 + 1 个技能包；`tools/gh.py` 查 |
-| 8 | 推发布说明、看 VT | `tools/gh.py release-edit` |
+| 8 | 推发布说明、看 VT 与 SkillHub 报告 | `tools/gh.py release-edit`；`tools/vt_scan.py` 会自动把两个审核报告并进同一张表 |
 
 第 5 步退出码 0、且结论是「可以发 GitHub」才往下走。**非 0 就停。**
 
@@ -59,6 +59,7 @@ python tools/skillhub_status.py --slug 别的   # 别的技能
 
 - **`LICENSE` 会被 400 拒**：市场按扩展名白名单收文件，无后缀的许可文件收不了，装配时改名 `LICENSE.txt`
 - **`version` 必须是 SemVer**：`1.2.0` 可以，`v1.2.0` 会被校验拒
+- **sanbu 的报告链接带签名**（`q-sign-time`），过期就打不开；所以表里额外附了 SkillHub 页面链接做稳定入口
 - **刚 publish 完公开页可能还是空的**：带令牌的接口已经能看到版本，公开列表要等一小会儿。别急着判定失败，隔几分钟再查
 - **被打回和已上架是两回事**：打回不占版本号，同一号可重提；已上架才会 409。别一看到「版本已存在」就以为被拒过
 - **发布频率有上限**：短时间内反复提交会命中 429，按提示等
