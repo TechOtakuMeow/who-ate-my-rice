@@ -3,7 +3,7 @@ name: who-ate-my-rice
 slug: who-ate-my-rice
 version: 1.2.4
 displayName: 白饭账本
-summary: token 用量、缓存命中、积分花费看板：支持 WorkBuddy / DeepSeekHarness，纯本地离线，算清买积分还是充 API 更划算。
+summary: token 用量、缓存命中、积分花费看板：WorkBuddy / DeepSeekHarness 的本地日志一键出图，按天、按模型、按会话拆开看，谁最吃 token 一眼看清。纯本地离线、只读不上传，顺手算清买积分还是直充 API 更划算。日志删了有快照兜底；装上技能还能让 AI 助手直接回答用量，不用开面板。
 description: 统计本机 AI 编程工具（WorkBuddy / DeepSeekHarness）的 token 用量、缓存命中率、积分去向与 API 花费，生成一张离线单文件 HTML 看板。当用户问「这个月用了多少 token」「缓存命中率多少」「积分都花在哪了」「买积分划算还是直接充 API」「帮我看看花费 / 用量」时使用。只读本地日志（~/.workbuddy/projects 与 ~/.dsh），不联网、不上传，任何数据不出本机。
 tags:
   - token-usage
