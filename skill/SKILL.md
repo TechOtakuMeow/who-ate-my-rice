@@ -1,17 +1,21 @@
 ---
 name: who-ate-my-rice
 slug: who-ate-my-rice
-version: 1.2.3
+version: 1.2.4
 displayName: 白饭账本
-summary: 把本机 AI 编程工具的会话日志变成一张离线看板：token 用量、缓存命中率、积分去向、API 花费。
+summary: token 用量、缓存命中、积分花费看板：支持 WorkBuddy / DeepSeekHarness，纯本地离线，算清买积分还是充 API 更划算。
 description: 统计本机 AI 编程工具（WorkBuddy / DeepSeekHarness）的 token 用量、缓存命中率、积分去向与 API 花费，生成一张离线单文件 HTML 看板。当用户问「这个月用了多少 token」「缓存命中率多少」「积分都花在哪了」「买积分划算还是直接充 API」「帮我看看花费 / 用量」时使用。只读本地日志（~/.workbuddy/projects 与 ~/.dsh），不联网、不上传，任何数据不出本机。
 tags:
   - token-usage
-  - cache-hit
+  - cache-hit-rate
+  - cost-analysis
+  - credit-usage
   - dashboard
   - offline
   - workbuddy
   - deepseek-harness
+  - data-analysis
+  - data-visualization
 license: GPL-3.0-or-later
 homepage: https://github.com/TechOtakuMeow/who-ate-my-rice
 agent_created: true
@@ -21,7 +25,7 @@ agent_created: true
 
 把 WorkBuddy / DeepSeekHarness 的本地会话日志解析成一张 HTML 看板：token 总量、按天趋势、按模型分布、缓存命中率、积分消耗、直连花费。**纯本地**，请求一个都不发。
 
-版本 **1.2.3**，与 GitHub 仓库 https://github.com/TechOtakuMeow/who-ate-my-rice 同一份代码。协议 GPL-3.0-or-later，见同目录 `LICENSE.txt`。
+版本 **1.2.4**，与 GitHub 仓库 https://github.com/TechOtakuMeow/who-ate-my-rice 同一份代码。协议 GPL-3.0-or-later，见同目录 `LICENSE.txt`。
 
 ## 什么时候用
 
@@ -156,6 +160,25 @@ D = json.loads(re.search(r'<script id="data" type="application/json">(.*?)</scri
 ## 维护
 
 这份技能是仓库 **v1.2.3** 的快照，`scripts/` 下四个文件（`build_dashboard.py` / `api_cost.py` / `update_prices.py` / `pricing.toml`）与仓库同源。仓库出新版后，把这四个文件覆盖过来即可，`SKILL.md` 里的版本号跟着改。
+
+## 上架信息（SkillHub）
+
+| 项 | 值 | 怎么改 |
+| --- | --- | --- |
+| 一级分类 | 数据分析（`data-analysis`） | 网页后台，发布接口不收这个字段 |
+| 二级分类 | 数据可视化 / 报表生成 / 指标监控 | 同上 |
+| 图标 | `assets/icon-512.png`（512×512，手绘原图） | 同上；**不进技能包、不进发行包**，只在网页上传时用 |
+| 搜索描述 | 取自 frontmatter 的 `summary`，平台自动抓取 | 改 frontmatter 后重新发布 |
+
+**summary 的写法有硬约束**，不同界面截断长度不同：
+
+| 界面 | 大约显示 | 要求 |
+| --- | --- | --- |
+| 小搜索框（列表/卡片） | 前 **20** 字符 | 这 20 字必须自己成句，且含最高频的搜索词 |
+| 大搜索框 | 前 **120** 字符 | 平台、指标、卖点都放这里 |
+| 技能详情页 | 全文 | 可以补细节，但别指望有人看到 |
+
+当前 summary 的前 20 字符是「token 用量、缓存命中、积分花费看板」，刻意让第 20 个字落在「看板」上——截断处不会切在词中间。改的时候照这个套路：**先写满 20 字的完整短语，再往后铺 100 字**。
 
 ## 许可
 

@@ -53,6 +53,9 @@ def assemble(stage, version):
     # 技能市场按扩展名白名单收文件，无后缀的 LICENSE 会被 400 拒掉，改名成 .txt
     shutil.copy2(os.path.join(ROOT, "LICENSE"), os.path.join(target, "LICENSE.txt"))
 
+    # 图标不进技能包：市场只收白名单后缀（png 会被 400 拒），
+    # 列表图标只能在 SkillHub 网页后台设，图原图在 assets/icon-512.png
+
     refs = os.path.join(SKILL_SRC, "references")
     os.makedirs(os.path.join(target, "references"), exist_ok=True)
     for f in sorted(os.listdir(refs)):
