@@ -4,7 +4,7 @@ slug: who-ate-my-rice
 version: 1.2.4
 displayName: 白饭账本
 summary: token 用量、缓存命中、积分花费看板：WorkBuddy / DeepSeekHarness 的本地日志一键出图，算清买积分还是直充 API 更划算。
-description: token 用量、缓存命中、积分花费看板：WorkBuddy / DeepSeekHarness 的本地日志一键出图，按天、按模型、按会话拆开看，谁最吃 token 一眼看清。纯本地离线、只读不上传，顺手算清买积分还是直充 API 更划算。日志删了也能用历史快照补回，换电脑带走一个文件就接得上。只读 ~/.workbuddy/projects 与 ~/.dsh 里的会话日志，不联网、不上传，任何数据不出本机；不碰 API Key、浏览器数据和注册表，全部依赖只有 Python 标准库。Windows 轻量版 / 完整版、Linux、macOS 都有现成包，也可以装成 AI 技能(skill)，让助手直接回答用量。内置价格表 7 家 22 条按官网刊例价维护。GitHub 开源发布，GPL-3.0。用户问「这个月用了多少 token」「缓存命中率多少」「积分都花在哪了」「买积分划算还是直接充 API」「帮我看看花费 / 用量」时使用。
+description: token 用量、缓存命中、积分花费看板：WorkBuddy / DeepSeekHarness 的本地日志一键出图，按天、按模型、按会话拆开看，谁最吃 token 一眼看清。纯本地离线、只读不上传，顺手算清买积分还是直充 API 更划算。日志删了也能用历史快照补回，换电脑带走一个文件就接得上。只读 ~/.workbuddy/projects 与 ~/.dsh 里的会话日志，不联网、不上传，任何数据不出本机；不碰 API Key、浏览器数据和注册表，全部依赖只有 Python 标准库。Windows 轻量版 / 完整版、Linux、macOS 都有现成包，也可以装成 AI 技能(skill)，让助手直接回答用量。内置价格表 7 家 22 条按官网刊例价维护。用户问「这个月用了多少 token」「缓存命中率多少」「积分都花在哪了」「买积分划算还是直接充 API」「帮我看看花费 / 用量」时使用。GitHub 开源发布，GPL-3.0协议。
 tags:
   - token-usage
   - cache-hit-rate
