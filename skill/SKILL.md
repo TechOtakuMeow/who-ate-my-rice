@@ -3,8 +3,8 @@ name: who-ate-my-rice
 slug: who-ate-my-rice
 version: 1.2.4
 displayName: 白饭账本
-summary: token 用量、缓存命中、积分花费看板：WorkBuddy / DeepSeekHarness 的本地日志一键出图，按天、按模型、按会话拆开看，谁最吃 token 一眼看清。纯本地离线、只读不上传，顺手算清买积分还是直充 API 更划算。日志删了也能用历史快照补回，换电脑带走一个文件就接得上。只读 ~/.workbuddy/projects 与 ~/.dsh 里的会话日志，不联网、不上传，任何数据不出本机；不碰 API Key、浏览器数据和注册表，全部依赖只有 Python 标准库。Windows 轻量版 / 完整版、Linux、macOS 都有现成包，也可以装成 AI 技能(skill)，让助手直接回答用量。内置价格表 7 家 22 条按官网刊例价维护。GitHub 开源发布，GPL-3.0。
-description: 统计本机 AI 编程工具（WorkBuddy / DeepSeekHarness）的 token 用量、缓存命中率、积分去向与 API 花费，生成一张离线单文件 HTML 看板。当用户问「这个月用了多少 token」「缓存命中率多少」「积分都花在哪了」「买积分划算还是直接充 API」「帮我看看花费 / 用量」时使用。只读本地日志（~/.workbuddy/projects 与 ~/.dsh），不联网、不上传，任何数据不出本机。
+summary: token 用量、缓存命中、积分花费看板：WorkBuddy / DeepSeekHarness 的本地日志一键出图，算清买积分还是直充 API 更划算。
+description: token 用量、缓存命中、积分花费看板：WorkBuddy / DeepSeekHarness 的本地日志一键出图，按天、按模型、按会话拆开看，谁最吃 token 一眼看清。纯本地离线、只读不上传，顺手算清买积分还是直充 API 更划算。日志删了也能用历史快照补回，换电脑带走一个文件就接得上。只读 ~/.workbuddy/projects 与 ~/.dsh 里的会话日志，不联网、不上传，任何数据不出本机；不碰 API Key、浏览器数据和注册表，全部依赖只有 Python 标准库。Windows 轻量版 / 完整版、Linux、macOS 都有现成包，也可以装成 AI 技能(skill)，让助手直接回答用量。内置价格表 7 家 22 条按官网刊例价维护。GitHub 开源发布，GPL-3.0。用户问「这个月用了多少 token」「缓存命中率多少」「积分都花在哪了」「买积分划算还是直接充 API」「帮我看看花费 / 用量」时使用。
 tags:
   - token-usage
   - cache-hit-rate
@@ -168,7 +168,7 @@ D = json.loads(re.search(r'<script id="data" type="application/json">(.*?)</scri
 | 一级分类 | 数据分析（`data-analysis`） | 网页后台，发布接口不收这个字段 |
 | 二级分类 | 数据可视化 / 报表生成 / 指标监控 | 同上 |
 | 图标 | `assets/icon-512.png`（512×512，手绘原图） | 同上；**不进技能包、不进发行包**，只在网页上传时用 |
-| 搜索描述 | 取自 frontmatter 的 `summary`，平台自动抓取 | 改 frontmatter 后重新发布 |
+| 搜索描述 | 取自 frontmatter 的 **`description`**（平台把它存成 `summary_zh`，列表与详情都用它）；`summary` 会被单独存一份短版 | 改 frontmatter 后重新发布 |
 
 **summary 的写法有硬约束**，不同界面截断长度不同：
 
@@ -178,7 +178,7 @@ D = json.loads(re.search(r'<script id="data" type="application/json">(.*?)</scri
 | 大搜索框 | 前 **120** 字符 | 平台、指标、卖点都放这里 |
 | 技能详情页 | 全文 | 可以补细节，但别指望有人看到 |
 
-当前 summary 的前 20 字符是「token 用量、缓存命中、积分花费看板」，刻意让第 20 个字落在「看板」上——截断处不会切在词中间。改的时候照这个套路：**先写满 20 字的完整短语，再往后铺 100 字**。
+当前 `description` 的前 20 字符是「token 用量、缓存命中、积分花费看板」，第 20 个字落在「看板」上，第 120 字落在「更划算。」的句号上——两处截断都不会切在词中间。改的时候照这个套路：**先写满 20 字的完整短语，再往后铺到 120，之后放开写**。
 
 ## 许可
 
