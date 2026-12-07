@@ -1186,6 +1186,16 @@ TEMPLATE = r"""<!DOCTYPE html>
   .tg-d{background:#f9e9e6;color:#c0504d}
   .tg-f{background:#eef1f4;color:#78818c}
   .dash{color:#c3c9d1}
+  /* 来源小标签：挂在模型名后面，比单开一列省地方 */
+  .src-tag{display:inline-block;margin-left:5px;padding:0 4px;border-radius:3px;
+    font-size:10px;font-style:normal;line-height:15px;vertical-align:1px;letter-spacing:.2px}
+  .t-wb{color:#2b8a6f;background:#eef7f3;border:1px solid #d5eae1}
+  .t-dsh{color:#2f6fb3;background:#eef3fa;border:1px solid #d6e2f1}
+  /* 模型性价比：两种单位不能直接比，用颜色归类 */
+  .eff-credit{color:#2f6fb3}
+  .eff-cash{color:#c0504d}
+  .eff-free{color:#7a828d}
+  td .eff-credit,td .eff-cash,td .eff-free{font-variant-numeric:tabular-nums}
   .zero{color:#c3c9d1;font-weight:500}
   .snapchip{display:inline-block;padding:0 5px;border-radius:3px;background:var(--bg3,#f1f3f6);
             color:#6b7280;font-size:10.5px;line-height:15px;vertical-align:1px;cursor:help}
@@ -1283,8 +1293,8 @@ TEMPLATE = r"""<!DOCTYPE html>
 
   <section id="modelSection">
     <h2>按模型</h2>
-    <p class="hint">同一模型被两个工具用过时会拆成两行，<b>来源</b>列直接写明是 WorkBuddy 还是 DSH，左侧色条与行底色同步（绿=WorkBuddy，蓝=DSH）。<br>
-      <b>模型性价比</b>把「每百万 input 花多少」倒过来，越大越划算：积分模型按「千积分能跑多少 M input」，直连模型按「1 元能跑多少 M input」。两种币不混算，单位写在格子里。样本很小时（1 次调用）这个数波动很大，看总额更准。</p>
+    <p class="hint">同一模型被两个工具用过时会拆成两行，模型名后面的 <i class="src-tag t-wb">WB</i> / <i class="src-tag t-dsh">DSH</i> 就是来源，左侧色条与行底色同步（绿=WorkBuddy，蓝=DSH）。<br>
+      <b>模型性价比</b>把「每百万 input 花多少」倒过来，越大越划算：<b class="eff-credit">蓝色</b>是积分模型（M/千积分），<b class="eff-cash">红色</b>是直连模型（M/元）。两种币不能直接比大小。</p>
     <div id="modelList"></div>
   </section>
 
@@ -1640,12 +1650,13 @@ function drawModels(){
   const maxCredit = Math.max(...ms.filter(x => x.kind === 'credit').map(x => x.credit), 1);
   const maxCostD = Math.max(...ms.filter(x => x.kind === 'direct').map(x => x.cost), 0.01);
   host.innerHTML = '<table class="fixed"><colgroup>' +
-    '<col style="width:20%"><col style="width:9%"><col style="width:7%"><col style="width:7%">' +
-    '<col style="width:11%"><col style="width:12%"><col style="width:17%"><col style="width:17%">' +
-    '</colgroup><thead><tr><th class="l">模型</th><th class="l">来源</th><th class="ctr">计费</th>' +
+    '<col style="width:29%"><col style="width:7%"><col style="width:7%">' +
+    '<col style="width:11%"><col style="width:13%"><col style="width:17%"><col style="width:16%">' +
+    '</colgroup><thead><tr><th class="l">模型</th><th class="ctr">计费</th>' +
     '<th>调用</th><th>input</th><th class="ctr">命中率</th>' +
     '<th class="ctr">积分 / API<small>(元)</small></th>' +
-    '<th class="ctr">模型性价比<small>积分 / 现金</small></th></tr></thead><tbody>' +
+    '<th class="ctr" title="把「每百万 input 花多少」倒过来，越大越划算。&#10;积分模型：1000 积分能跑多少百万 input（M/千积分）&#10;直连模型：1 元能跑多少百万 input（M/元）&#10;两种币单位不同，数字不能直接比大小，所以按颜色区分：蓝=积分，红=现金。&#10;样本很小时（1 次调用）这个数波动很大，看左边总额更准。"' +
+    ' style="cursor:help">模型性价比<small>积分 / 现金</small></th></tr></thead><tbody>' +
     ms.map(m => {
       const r = m.prompt ? 100 * m.hit / m.prompt : 0;
       const isC = m.kind === 'credit';
@@ -1658,10 +1669,11 @@ function drawModels(){
                : (m.prompt / 1e6) / (m.cost || 1))
         : 0;
       const perUnit = isC ? 'M/千积分' : 'M/元';
+      // 单位不同所以按颜色归类：蓝=积分，红=现金；免费另算
+      const effCls = m.kind === 'free' ? 'eff-free' : (isC ? 'eff-credit' : 'eff-cash');
       let eff = '<span class="dash">—</span>';
       if (m.prompt && (isC ? m.credit > 0 : m.cost > 0)) {
-        const v = perM >= 10 ? perM.toFixed(0) : (perM >= 1 ? perM.toFixed(1) : perM.toFixed(2));
-        eff = `<b>${v}</b> <small style="color:#9aa2ad">${perUnit}</small>`;
+        eff = `<b class="${effCls}">${perM.toFixed(1)}</b> <small>${perUnit}</small>`;
       } else if (m.kind === 'free') {
         eff = '<span class="dash">免费</span>';
       }
@@ -1673,9 +1685,9 @@ function drawModels(){
         const aw = Math.max(2, 100 * m.cost / maxCostD);
         cell = `<div class="credrow"><div class="cbar api"><span style="width:${aw.toFixed(1)}%"></span></div><b class="api">${m.cost.toFixed(2)}</b></div>`;
       }
-      const srcName = m.src === 'dsh' ? 'DSH' : 'WorkBuddy';
-      return `<tr class="${m.src === 'dsh' ? 'mrow-dsh' : 'mrow-wb'}"><td class="l mono ${srcCls(m.src)}">${esc(m.model)}</td>
-        <td class="l ${srcCls(m.src)}" style="font-size:12px">${srcName}</td>
+      const isDsh = m.src === 'dsh';
+      const tag = `<i class="src-tag ${isDsh ? 't-dsh' : 't-wb'}" title="${isDsh ? '来自 DeepSeekHarness 的会话' : '来自 WorkBuddy 的会话'}">${isDsh ? 'DSH' : 'WB'}</i>`;
+      return `<tr class="${isDsh ? 'mrow-dsh' : 'mrow-wb'}"><td class="l mono ${srcCls(m.src)}">${esc(m.model)} ${tag}</td>
         <td class="ctr">${kindTag(m.kind)}</td>
         <td>${m.calls.toLocaleString()}</td>
         <td>${fmt(m.prompt)}</td>
