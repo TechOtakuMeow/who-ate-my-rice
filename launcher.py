@@ -31,6 +31,13 @@ LOG = BASE / "_last_run.log"
 WIN = os.name == "nt"
 PY_EXE = "python.exe" if WIN else os.path.join("bin", "python3")
 
+# 子进程一律不建控制台窗口。
+# 这里用的是 python.exe（控制台版）而不是 pythonw.exe，不抑制的话每跑一次
+# 都会弹出一个黑窗，一直挂到 build_dashboard.py 结束（本机 5–9 秒）。
+_NO_WINDOW = 0
+if WIN:
+    _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 
 def _usable(exe):
     """能跑、且带 tomllib（3.11+）才算数。
@@ -41,7 +48,7 @@ def _usable(exe):
     try:
         r = subprocess.run([str(exe), "-c", "import tomllib"],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                           timeout=20)
+                           timeout=20, creationflags=_NO_WINDOW)
         return r.returncode == 0
     except Exception:
         return False
@@ -394,7 +401,8 @@ def main():
 
     try:
         r = subprocess.run([py, str(SCRIPT)], cwd=str(BASE),
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           timeout=180, creationflags=_NO_WINDOW)
         log("exit=%d stdout=%s stderr=%s" % (
             r.returncode,
             r.stdout.decode("utf-8", "ignore").strip(),

@@ -21,6 +21,15 @@ import sys
 import tomllib
 from collections import defaultdict
 
+# 输出统一走 UTF-8。Windows 控制台默认 GBK，print 到「✓」这类符号会抛
+# UnicodeEncodeError（脚本因此以非零码退出），中文提示也会变成乱码。
+# launcher 是按 UTF-8 读子进程输出的，这里改掉两边才对得上。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 def _src_dir():
     """只读资源所在目录。
 
@@ -207,12 +216,28 @@ def audit_db(scanned_sids):
     }
 
 
-# ---------- 历史快照 ----------
+# ---------- 历史快照 / 解析缓存 ----------
 # 日志不是永久数据：WorkBuddy 删会话时会清日志、清理软件会扫走、用户也会手动删。
 # 每次运行把「解析后的每轮用量」存一份，日志没了历史统计也不会跟着消失。
 # 只存解析结果，不存原始日志，体积约为原始日志的百分之一。
+#
+# 同一个文件顺带当解析缓存用：条目里记了来源文件的 size 与纳秒 mtime，
+# 下一轮只要两者都没变，就跳过重读整个 jsonl 直接复用轮次。
+# 长期不用的会话和归档会话占了日志体积的绝大部分，这一跳过就是几秒。
 SNAPSHOT_PATH = (os.environ.get("WBTD_SNAPSHOT")
                  or os.path.join(WORK_DIR, "wb_snapshot.json"))
+
+
+def _norm_round(r):
+    """把轮次记录统一成 7 项：时间、命中、未命中、输出、积分、日期、模型。
+
+    金额不存——它绑定的是当时的价目，价格表改过之后那个数字就是错的，
+    所以每次都按当前价目重算。v1 的快照是 9 项（末尾多了两份金额），
+    这里顺手剥掉，老文件照样能读。
+    """
+    if len(r) >= 8:
+        return [r[0], r[1], r[2], r[3], r[4], r[6], r[7]]
+    return list(r)
 
 
 def snapshot_load():
@@ -263,22 +288,52 @@ def snapshot_save(obj):
         return False
 
 
-def merge_rounds(rounds, by_day, by_model, model_day, totals):
-    """把快照里的逐轮记录并回各项汇总。
+def _ingest(raw_rounds, path, agg, by_day, by_model, model_day, unpriced, priced_models):
+    """把会话的逐轮记录并进各项汇总，返回给前端用的 9 项明细。
 
-    格式与解析时写进 rounds 的一致，所以图表、明细、总计都能照常算出来，
-    不需要为「来自快照的会话」单开一套逻辑。
+    三个来源共用这一段：实时日志新解析的、解析缓存命中的、日志已删从快照补回的。
+    金额在这里统一按当前价目重算——缓存里存的是 token 不是钱，价格表改过之后
+    历史金额会跟着变，这是对的。
+
+    分时定价要知道每条记录落在哪个时段，所以时间戳缺失的用文件 mtime 兜底
+    （文件也没了就是 0，按 off 档算）。
     """
-    for ts, hit, miss, out, credit, cost, d, model, cost_full in rounds:
+    rows = []
+    mtime = None
+    for r in raw_rounds:
+        r = _norm_round(r)
+        ts, hit, miss, out, credit, d, model = (int(r[0]), r[1], r[2], r[3],
+                                                r[4], r[5], r[6])
+        if ts:
+            dt_obj = datetime.datetime.fromtimestamp(ts / 1000)
+        else:
+            if mtime is None:
+                try:
+                    mtime = os.path.getmtime(path) if path else 0
+                except OSError:
+                    mtime = 0
+            dt_obj = datetime.datetime.fromtimestamp(mtime)
+
+        cost, cost_full = api_cost(hit, miss, out, model, dt_obj)
+        if cost is None:                       # 价格表里没有这个模型：只记 token，不计钱
+            unpriced["calls"] += 1
+            unpriced["tokens"] += hit + miss + out
+            unpriced["models"].add(model)
+            cost = cost_full = 0.0
+        else:
+            priced_models.add(model)
+
         ptotal = hit + miss
-        totals["hit"] += hit
-        totals["miss"] += miss
-        totals["prompt"] += ptotal
-        totals["out"] += out
-        totals["credit"] += credit
-        totals["cost"] += cost
-        totals["cost_full"] += cost_full
-        totals["calls"] += 1
+        rows.append([ts, hit, miss, out, round(credit, 4), round(cost, 4), d, model,
+                     round(cost_full, 4)])
+        agg["hit"] += hit
+        agg["miss"] += miss
+        agg["prompt"] += ptotal
+        agg["out"] += out
+        agg["credit"] += credit
+        agg["cost"] += cost
+        agg["cost_full"] += cost_full
+        agg["calls"] += 1
         bd = by_day[d]
         bd["prompt"] += ptotal
         bd["hit"] += hit
@@ -303,6 +358,7 @@ def merge_rounds(rounds, by_day, by_model, model_day, totals):
         md["credit"] += credit
         md["cost"] += cost
         md["calls"] += 1
+    return rows
 
 
 def audit_scan(scanned_sids=None):
@@ -488,20 +544,57 @@ def _pricing_meta():
     }
 
 
+# 价格表在进程内固定，元信息算一次就够（api_cost 每条记录都要读汇率）
+_PRICING_META = _pricing_meta()
+
+
+_MODEL_PRICE_CACHE = {}
+
+
 def resolve_model(model):
-    """按「精确名 → match 通配」查找价格条目，返回 (键名, 条目) 或 (None, None)。"""
+    """按「精确名 → match 通配」查找价格条目，返回 (键名, 条目) 或 (None, None)。
+
+    结果按模型名缓存。一轮构建里同一个模型名要查上万次，每次都把整张表的
+    match 规则跑一遍 fnmatch，在真实日志上是十几万次调用、白花一秒多。
+    价格表在进程内不会变，缓存终身有效。
+    """
     name = (model or "").strip()
     if not name:
         return None, None
+    cached = _MODEL_PRICE_CACHE.get(name)
+    if cached is not None:
+        return cached
+
     models = PRICING.get("models") or {}
     if name in models:
-        return name, models[name]
-    low = name.lower()
-    for key, entry in models.items():                        # 顺序即优先级
-        for pat in entry.get("match") or []:
-            if fnmatch.fnmatch(low, pat.lower()):
-                return key, entry
-    return None, None
+        found = (name, models[name])
+    else:
+        found = (None, None)
+        low = name.lower()
+        for key, entry in models.items():                    # 顺序即优先级
+            hit = False
+            for pat in entry.get("match") or []:
+                if fnmatch.fnmatch(low, pat.lower()):
+                    hit = True
+                    break
+            if hit:
+                found = (key, entry)
+                break
+    _MODEL_PRICE_CACHE[name] = found
+    return found
+
+
+_DAY_CACHE = {}
+
+
+def _day_str(dt):
+    """日期字符串按天缓存。strftime 每条记录调一次，上万次纯属浪费。"""
+    d = dt.date()
+    s = _DAY_CACHE.get(d)
+    if s is None:
+        s = d.isoformat()
+        _DAY_CACHE[d] = s
+    return s
 
 
 def is_peak(dt):
@@ -523,7 +616,7 @@ def api_cost(hit, miss, out, model, dt):
     if not entry:
         return None, None
     p = _tier(entry, dt)
-    rate = _pricing_meta()["usdCny"] if str(entry.get("currency", "CNY")).upper() == "USD" else 1.0
+    rate = _PRICING_META["usdCny"] if str(entry.get("currency", "CNY")).upper() == "USD" else 1.0
     cost = (hit / 1e6 * float(p.get("cache_hit", 0))
             + miss / 1e6 * float(p.get("input", 0))
             + out / 1e6 * float(p.get("output", 0))) * rate
@@ -533,15 +626,54 @@ def api_cost(hit, miss, out, model, dt):
 
 
 def iter_records(path):
-    with open(path, encoding="utf-8", errors="ignore") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
+    """逐行产出可能有用量的记录。
+
+    会话日志里七成以上是消息正文、工具调用这类与统计无关的行。整行
+    json.loads 再丢掉，在真实数据上要多花近一秒——先用子串挡掉。
+    用量只可能出现在 message.usage / providerData.usage / providerData.rawUsage，
+    标题只出现在 aiTitle，这三个键名一个都不含的行不可能产出数据。
+
+    按字节读、按字节筛：省掉整份文件（几百 MB）的 UTF-8 解码，
+    以及每行先转成 str 的开销；命中的那三成才解码。
+    """
+    with open(path, "rb") as f:
+        for raw in f:
+            if len(raw) < 4:                       # 空行 / 只有一个换行
+                continue
+            if (b'"usage"' not in raw
+                    and b'"rawUsage"' not in raw
+                    and b'"aiTitle"' not in raw):
                 continue
             try:
-                yield json.loads(line)
+                yield json.loads(raw.decode("utf-8", "ignore"))
             except Exception:
                 continue
+
+
+def parse_session_file(path):
+    """解析一个会话日志，返回 (轮次记录, ai 标题)。
+
+    轮次只留 7 项：时间、命中、未命中、输出、积分、日期、模型。
+    金额不在这里算——它由 _ingest 按当前价目统一算，这样缓存下来的解析结果
+    不会因为 price 表更新而过期。
+    """
+    rounds = []
+    ai_title = None
+    for o in iter_records(path):
+        if o.get("type") == "ai-title" and o.get("aiTitle"):
+            ai_title = o["aiTitle"]              # 后出现的覆盖前面的
+            continue
+        got = parse_usage(o)
+        if not got:
+            continue
+        hit, miss, write, ptotal, out, credit = got
+        ts = o.get("timestamp") or 0
+        model = (o.get("providerData") or {}).get("model") or "unknown"
+        dt_obj = (datetime.datetime.fromtimestamp(ts / 1000) if ts
+                  else datetime.datetime.fromtimestamp(os.path.getmtime(path)))
+        rounds.append([int(ts), hit, miss, out, round(credit, 4), _day_str(dt_obj), model])
+    rounds.sort(key=lambda r: r[0])
+    return rounds, ai_title
 
 
 # ---------- DeepSeekHarness ----------
@@ -705,69 +837,55 @@ def main():
     unpriced = {"calls": 0, "tokens": 0, "models": set()}
     priced_models = set()
 
+    store = snapshot_load()
+    store_sessions = store.get("sessions")
+    if not isinstance(store_sessions, dict):
+        store_sessions = store["sessions"] = {}
+    reused = 0
+
     for path in files:
         project = clean_project(os.path.basename(os.path.dirname(path)))
         if path in archived_paths:
             project = "归档 · " + project
         sid = session_id_of(path)
-        rounds = []
         agg = defaultdict(int)
+
+        # 文件指纹 = size + 纳秒级 mtime。两者都没变，说明日志没被追加过，
+        # 直接用上次解析出来的轮次，不必再读一遍文件。长期不用的会话和归档
+        # 会话占了日志体积的绝大部分，跳过它们就是几秒的差别。
+        try:
+            stt = os.stat(path)
+        except OSError:
+            stt = None
+        rec = store_sessions.get(sid)
+        raw = None
         ai_title = None
+        if (rec is not None and stt is not None and rec.get("rounds")
+                and rec.get("size") == stt.st_size
+                and rec.get("mtime") == stt.st_mtime_ns):
+            raw = rec["rounds"]
+            ai_title = rec.get("aiTitle")
+            if rec.get("file") != path:        # 归档移动后路径变了，跟着更新
+                rec["file"] = path
+            reused += 1
 
-        for o in iter_records(path):
-            if o.get("type") == "ai-title" and o.get("aiTitle"):
-                ai_title = o["aiTitle"]          # 后出现的覆盖前面的
-                continue
-            got = parse_usage(o)
-            if not got:
-                continue
-            hit, miss, write, ptotal, out, credit = got
-            ts = o.get("timestamp") or 0
-            model = (o.get("providerData") or {}).get("model") or "unknown"
-            dt_obj = (datetime.datetime.fromtimestamp(ts / 1000) if ts
-                      else datetime.datetime.fromtimestamp(os.path.getmtime(path)))
-            d = dt_obj.strftime("%Y-%m-%d")
-            cost, cost_full = api_cost(hit, miss, out, model, dt_obj)
-            if cost is None:                       # 价格表里没有这个模型：只记 token，不计钱
-                unpriced["calls"] += 1
-                unpriced["tokens"] += hit + miss + out
-                unpriced["models"].add(model)
-                cost = cost_full = 0.0
-            else:
-                priced_models.add(model)
-            rounds.append([int(ts), hit, miss, out, round(credit, 4), round(cost, 4), d, model,
-                           round(cost_full, 4)])
-            agg["hit"] += hit
-            agg["miss"] += miss
-            agg["prompt"] += ptotal
-            agg["out"] += out
-            agg["credit"] += credit
-            agg["cost"] += cost
-            agg["cost_full"] += cost_full
-            agg["calls"] += 1
-            for k, v in (("prompt", ptotal), ("hit", hit), ("miss", miss), ("out", out),
-                         ("credit", credit), ("cost", cost), ("cost_full", cost_full)):
-                by_day[d][k] += v
-            by_day[d]["calls"] += 1
-            by_model[model]["prompt"] += ptotal
-            by_model[model]["hit"] += hit
-            by_model[model]["miss"] += miss
-            by_model[model]["out"] += out
-            by_model[model]["credit"] += credit
-            by_model[model]["cost"] += cost
-            by_model[model]["calls"] += 1
+        if raw is None:
+            raw, ai_title = parse_session_file(path)
+            if raw:                            # 空会话不缓存，下次重读也不贵
+                store_sessions[sid] = {
+                    "title": "", "project": project, "src": "wb",
+                    "size": stt.st_size if stt is not None else None,
+                    "mtime": stt.st_mtime_ns if stt is not None else None,
+                    "file": path,
+                    "aiTitle": ai_title,
+                    "start": raw[0][0], "end": raw[-1][0],
+                    "rounds": raw,
+                }
 
-            md = model_day[model][d]
-            md["hit"] += hit
-            md["miss"] += miss
-            md["out"] += out
-            md["credit"] += credit
-            md["cost"] += cost
-            md["calls"] += 1
-
+        rounds = _ingest(raw, path, agg, by_day, by_model, model_day,
+                         unpriced, priced_models)
         if not agg["calls"]:
             continue
-        rounds.sort(key=lambda r: r[0])
         for k in agg:
             totals[k] += agg[k]
         sessions.append({
@@ -793,7 +911,7 @@ def main():
     # 所以 credit 恒为 0，后面按模型累计积分判定时会自动归到「直连」。
     for ds in dsh_sessions:
         dt_obj = datetime.datetime.fromtimestamp(ds["ts"] / 1000)
-        d = dt_obj.strftime("%Y-%m-%d")
+        d = _day_str(dt_obj)
         model = ds["model"]
         cost, cost_full = api_cost(ds["hit"], ds["miss"], ds["out"], model, dt_obj)
         if cost is None:
@@ -848,23 +966,31 @@ def main():
         })
 
     # ---------- 合并历史快照 ----------
-    # 有日志的会话以实时数据为准，同时刷新快照；只有日志真的没了才用快照顶上。
-    snap = snapshot_load()
+    # 有日志的会话以实时数据为准，同时刷新缓存；只有日志真的没了才用存下的顶上。
     seen = set()
     for s_ in sessions:
         seen.add(s_["sid"])
-        snap["sessions"][s_["sid"]] = {
-            "title": s_["title"], "project": s_["project"], "src": s_.get("src", "wb"),
-            "start": s_["start"], "end": s_["end"], "rounds": s_["rounds"],
-        }
+        rec = store_sessions.get(s_["sid"])
+        if rec is None:                        # DSH 会话：没有日志文件可做指纹
+            rec = store_sessions[s_["sid"]] = {}
+        rec["title"] = s_["title"]
+        rec["project"] = s_["project"]
+        rec["src"] = s_.get("src", "wb")
+        rec["start"] = s_["start"]
+        rec["end"] = s_["end"]
+        rec["rounds"] = [_norm_round(r) for r in s_["rounds"]]
     restored = 0
-    for sid_full, rec in snap["sessions"].items():
+    for sid_full, rec in store_sessions.items():
         if sid_full in seen:
             continue
         rounds = rec.get("rounds") or []
         if not rounds:
             continue
-        merge_rounds(rounds, by_day, by_model, model_day, totals)
+        agg = defaultdict(int)
+        rows = _ingest(rounds, rec.get("file"), agg, by_day, by_model, model_day,
+                       unpriced, priced_models)
+        for k in agg:
+            totals[k] += agg[k]
         sessions.append({
             "id": sid_full[-8:] if sid_full.startswith("dsh:") else sid_full[:8],
             "sid": sid_full,
@@ -872,13 +998,13 @@ def main():
             "project": rec.get("project") or "",
             "src": rec.get("src", "wb"),
             "snap": True,
-            "calls": len(rounds),
-            "start": rec.get("start") or rounds[0][0],
-            "end": rec.get("end") or rounds[-1][0],
-            "rounds": rounds,
+            "calls": len(rows),
+            "start": rec.get("start") or rows[0][0],
+            "end": rec.get("end") or rows[-1][0],
+            "rounds": rows,
         })
         restored += 1
-    snap_saved = snapshot_save(snap)
+    snap_saved = snapshot_save(store)
 
     sessions.sort(key=lambda s: s["start"])
 
@@ -930,8 +1056,9 @@ def main():
         "snapshot": {
             "path": SNAPSHOT_PATH,
             "restored": restored,
-            "sessions": len(snap["sessions"]),
+            "sessions": len(store_sessions),
             "saved": snap_saved,
+            "reused": reused,
         },
         "archiveRoot": ARCHIVE_ROOT if archived_paths else "",
         "audit": audit_scan({session_id_of(p) for p in files}),
@@ -1042,9 +1169,12 @@ def main():
             print("      %s  %s  (%s)" % (m["id"][:8], m["title"] or "(无标题)", m["status"]))
     else:
         print("  数据库校验 ✓  %d 个会话 / 未删除 %d 个，日志齐全" % (db["total"], db["active"]))
+    if reused:
+        print("  解析缓存 ✓  %d 个会话没变化，直接复用上次结果（只重读 %d 个）"
+              % (reused, max(len(files) - reused, 0)))
     if restored:
         print("  快照 ✓  从历史快照补回 %d 个会话（日志已不在），共记录 %d 个"
-              % (restored, len(snap["sessions"])))
+              % (restored, len(store_sessions)))
     elif not snap_saved:
         print("  ⚠ 快照没写成功，日志若被删历史统计会丢")
     if not au["orphans"] and not au["duplicates"] and not (db and db["missing"]):
