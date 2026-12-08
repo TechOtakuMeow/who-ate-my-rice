@@ -67,6 +67,20 @@ def vt_upload(key, path):
         return json.loads(r.read())
 
 
+def verdict_of(key, digest):
+    """已收录的文件返回结论文字，没收录或还没扫完返回 None。"""
+    try:
+        data = vt_get(key, "/files/" + digest)
+    except urllib.error.HTTPError:
+        return None
+    stats = data["data"]["attributes"].get("last_analysis_stats") or {}
+    total = sum(int(v) for v in stats.values() if isinstance(v, int))
+    if not total:
+        return None
+    bad = int(stats.get("malicious", 0)) + int(stats.get("suspicious", 0))
+    return ("**%d / %d 报毒**" % (bad, total)) if bad else ("0 / %d 报毒" % total)
+
+
 def scan(key, path):
     """返回 (sha256, 状态文字)。已在库里的直接读统计，否则上传后排队等结果。"""
     digest = sha256_of(path)
@@ -95,7 +109,7 @@ def scan(key, path):
             return digest, "**%d / %d 报毒**" % (bad, total)
     except urllib.error.HTTPError:
         pass
-    return digest, "刚提交，结果几分钟后出"
+    return digest, None          # 还没出结果。绝不写进发布页，调用方负责等或跳过
 
 
 SKILLHUB_HOST = "https://api.skillhub.cn"
@@ -200,6 +214,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default="release")
     ap.add_argument("--tag", required=True)
+    ap.add_argument("--vt-wait", type=int, default=900,
+                    help="等 VirusTotal 出结果的最长秒数，默认 900；等不到的文件不写进发布页")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--repo", help="owner/name，默认取 GITHUB_REPOSITORY 或 git remote")
     args = ap.parse_args()
@@ -225,25 +241,29 @@ def main():
         print("%-45s %s" % (os.path.basename(f), verdict))
         rows.append((os.path.basename(f), digest, verdict))
 
-    # 刚上传的包要过一会儿才有结果，等一轮再补一次，页面上就不用全是「刚提交」
-    if any("刚提交" in v for _n, _d, v in rows):
-        print("等 60 秒让 VirusTotal 出结果…")
-        time.sleep(60)
-        fixed = []
-        for name, digest, verdict in rows:
-            if "刚提交" in verdict:
-                time.sleep(PAUSE)
-                try:
-                    data = vt_get(key, "/files/" + digest)
-                    stats = data["data"]["attributes"].get("last_analysis_stats") or {}
-                    bad = int(stats.get("malicious", 0)) + int(stats.get("suspicious", 0))
-                    total = sum(int(v) for v in stats.values() if isinstance(v, int))
-                    if total:
-                        verdict = ("**%d / %d 报毒**" % (bad, total)) if bad else ("0 / %d 报毒" % total)
-                except Exception:
-                    pass
-            fixed.append((name, digest, verdict))
-        rows = fixed
+    # 还没出结果的文件：轮询直到出结果。**绝不把「刚提交」「分析中」这类话写进
+    # 发布页**——那是一时的状态，写上去就永远留在那里了。等不到就不写这一行，
+    # 并在日志里点名，之后可以单独补跑。
+    pending = [(n, d) for n, d, v in rows if v is None]
+    deadline = time.time() + args.vt_wait
+    while pending and time.time() < deadline:
+        print("等 VirusTotal 出结果（剩 %d 个文件，最多再等 %d 秒）…"
+              % (len(pending), int(deadline - time.time())))
+        time.sleep(40)
+        still = []
+        for name, digest in pending:
+            time.sleep(PAUSE)
+            v = verdict_of(key, digest)
+            if v is None:
+                still.append((name, digest))
+            else:
+                rows = [(n, d, v if d == digest else cell) for n, d, cell in rows]
+        pending = still
+
+    if pending:
+        print("! 这些文件 VirusTotal 还没出结果，本次不写进发布页：%s"
+              % "、".join(n for n, _d in pending))
+    rows = [r for r in rows if r[2] is not None]
 
     skill_rows = fetch_skillhub_reports(SKILLHUB_SLUG, args.tag)
     skill_zip = "who-ate-my-rice-skill-%s.zip" % args.tag.lstrip("v")
