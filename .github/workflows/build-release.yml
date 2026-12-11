@@ -233,6 +233,8 @@ jobs:
       # 依次上传，页面上就是这个顺序。
       - uses: softprops/action-gh-release@v2
         with:
+          # 标题统一「白饭账本 vX.Y.Z」；不写就用裸 tag，跟历史版本不一致。
+          name: 白饭账本 ${{ github.ref_name }}
           # 发布说明直接取仓库里的存档，建出来就带正文；后面 vt_scan 只替换
           # 标记内的块，不会冲掉说明。文件缺失时这一步直接失败——发版必须写说明。
           body_path: docs/releases/${{ github.ref_name }}.md
