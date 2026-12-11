@@ -11,9 +11,28 @@ permissions:
   contents: write
 
 jobs:
+  # ---------- 前置：tag 与 SKILL.md 的版本号必须一致 ----------
+  # 不一致时装配脚本只打印一句提示就继续，最后可能发出去一个叫 1.3.2、
+  # 内容却是 1.3.1 的技能包。宁可在出包前就失败。
+  # 手动 dispatch（ref 是分支）跳过这一步。
+  preflight:
+    name: preflight
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: tag 与 SKILL.md 版本一致
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          GOT=$(sed -n 's/^version:[[:space:]]*//p' skill/SKILL.md | head -1 | tr -d '[:space:]')
+          echo "tag=$VER  SKILL.md=$GOT"
+          [ "$VER" = "$GOT" ] || { echo "版本不一致：tag 是 $VER，SKILL.md 写的是 $GOT"; exit 1; }
+
   # ---------- Windows：内置 Python，解压即用 ----------
   windows:
     name: windows-x64
+    needs: preflight
     runs-on: windows-latest
     env:
       # runner 默认 cp1252，脚本里的中文输出会炸；显式切成 UTF-8
@@ -65,6 +84,7 @@ jobs:
   # ---------- Linux / macOS：PyInstaller 单文件 ----------
   unix:
     name: ${{ matrix.label }}
+    needs: preflight
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -165,9 +185,12 @@ jobs:
   # ---------- 汇总挂到 Release ----------
   publish:
     name: publish
-    # always()：unix 矩阵里某个 runner 挂了也别把 Windows 包一起卡住
-    if: always() && startsWith(github.ref, 'refs/tags/')
-    needs: [windows, unix]
+    # 任何平台失败都不发：宁可整版重跑，也别发出只有 3 个资产的半成品 Release。
+    # 1.3.1 踩过：unix 三平台全挂在打包，publish 因为 Windows 包还在、用了
+    # always() 照样成功，Release 建出来缺 Linux 和 macOS。
+    # 不带状态函数时自带 success()，needs 里有失败就跳过本 job。
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [preflight, windows, unix]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -210,6 +233,9 @@ jobs:
       # 依次上传，页面上就是这个顺序。
       - uses: softprops/action-gh-release@v2
         with:
+          # 发布说明直接取仓库里的存档，建出来就带正文；后面 vt_scan 只替换
+          # 标记内的块，不会冲掉说明。文件缺失时这一步直接失败——发版必须写说明。
+          body_path: docs/releases/${{ github.ref_name }}.md
           files: |
             release/*-windows-x64-lite.zip
             release/*-windows-x64-full.zip
