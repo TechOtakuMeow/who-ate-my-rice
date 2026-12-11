@@ -255,3 +255,17 @@ jobs:
           VT_API_KEY: ${{ secrets.VT_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 tools/vt_scan.py --dir release --tag "${GITHUB_REF_NAME}"
+
+      # 扫描失败不拦发布（加分项），但不能静默：正文里没有那张表就发一条
+      # 黄色警告，方便事后补扫或手工补一次。
+      - name: 确认安全检测表写进了发布页
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 tools/gh.py release-view "${GITHUB_REF_NAME}" > body.txt 2>&1 || true
+          if grep -q "vt-scan:end" body.txt; then
+            echo "安全检测表已写入"
+          else
+            echo "::warning::发布页没有安全检测表——VT 扫描那一步可能失败了，看它的日志"
+          fi
