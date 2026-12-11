@@ -153,7 +153,15 @@ tar -xzf who-ate-my-rice-*.tar.gz
 ./who-ate-my-rice
 ```
 
-面板生成在当前目录的 `token_dashboard.html`，并自动打开浏览器。想换输出位置：`WBTD_OUT=/某个目录 ./who-ate-my-rice`。
+面板和快照都写到固定目录，不落在程序所在目录：
+
+| 平台 | 位置 |
+| --- | --- |
+| Windows | `%USERPROFILE%\WhoAteMyRice\` |
+| macOS | `~/Library/Application Support/WhoAteMyRice/` |
+| Linux | `~/.local/share/who-ate-my-rice/`（尊重 `XDG_DATA_HOME`） |
+
+运行完会自动打开 `token_dashboard.html`。想换输出位置：`WBTD_OUT=/某个目录 ./who-ate-my-rice`，想整体挪数据目录：`WBTD_DATA_DIR`。
 
 **macOS 首次运行会被系统拦下**（提示"无法验证开发者"或"已损坏"）。这个包没有代码签名——签名要每年 99 美元的开发者账号，作者很穷买不起。放行一次即可：
 
@@ -460,7 +468,7 @@ WorkBuddy 是**套餐订阅制**：买套餐拿到一批积分，调用时扣积
 
 **写**：`token_dashboard.html`（面板本身）、`wb_snapshot.json`（历史快照兼解析缓存，见折叠里的说明）、`_last_run.log`（上次运行的时间戳）。点「创建桌面快捷方式」时再多一个 `.lnk`。
 
-用技能模式（让 AI 助手代跑）时，读的是同样的几处，产物落在固定目录：Windows `%LOCALAPPDATA%\who-ate-my-rice`，macOS / Linux `~/.local/share/who-ate-my-rice`。放临时目录会被系统清掉，快照就白存了，所以不那样做。
+这些东西都写在固定数据目录里（Windows `%USERPROFILE%\WhoAteMyRice`，macOS `~/Library/Application Support/WhoAteMyRice`，Linux `~/.local/share/who-ate-my-rice`），跟程序装在哪无关。所以同一台机器上装了技能、又另外解压了发行包时，两边共用同一份快照；换目录、升级、装第二个版本都不会丢历史。老版本放在安装目录里的快照，第一次跑到新位置会自动搬过去。
 
 **不碰**：环境变量里的 API Key、浏览器数据、SSH 密钥、系统凭据管理器、注册表。
 
@@ -498,7 +506,7 @@ DSH 界面不显示 token 明细，没有能对照的数。判断统计是否完
 不支持，目前只解析 WorkBuddy 与 DSH 的日志格式——别家的记录结构不一样，得各写一套解析。想加的话，最有用的第一步是开个 issue 贴一段匿名后的日志样本（把内容换掉、只留结构）。
 
 **安装包和技能，装哪个？**
-同一份代码，两种用法：安装包是「你自己看图表」，技能是「让 AI 助手看完讲给你听」。都装也不冲突，技能读的是同样的日志，产物放在它自己的固定目录。
+同一份代码，两种用法：安装包是「你自己看图表」，技能是「让 AI 助手看完讲给你听」。都装也不冲突，读的是同样的日志，而且共用同一个固定数据目录——快照只有一份，不会各存各的。
 
 **数据会外泄吗？**
 不会。脚本只读本地日志，产物是一个本地 HTML，没有任何网络请求。
@@ -510,7 +518,7 @@ GitHub 仓库是完整项目；SkillHub 上架的只是其中一块（只读文�
 代码只有一份，住在 `src/`；技能包由构建从 `src/` 挑脚本装配，不存第二份。
 
 ```
-src/                         全部运行时代码 + 它读的数据
+src/                         全部运行时代码 + 它读的价格表
   build_dashboard.py         主脚本：扫描日志 → 聚合 → 生成 HTML
   api_cost.py                命令行版：只在终端打印花费明细
   update_prices.py           价格体检：提示哪条该复查了（不联网）
@@ -541,7 +549,7 @@ docs/                        README 截图、发布说明存档、维护手册�
 发版时把技能装到本机（复制，不用联结）：
 
 ```
-python tools/build_skill_package.py --version 1.3.2 --out dist --install
+python tools/build_skill_package.py --version 1.3.3 --out dist --install
 ```
 
 装的是刚装配出来的发布版，开发中没发布的改动不会悄悄生效。想试未发布的改动，

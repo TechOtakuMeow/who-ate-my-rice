@@ -79,4 +79,7 @@ build_dashboard.py、launcher.py 这些是程序本体，双击它们没反应�
 
 本工具只读日志，不修改、不联网、不上传任何内容。
 
+面板和历史快照写在 %USERPROFILE%\WhoAteMyRice\，不在解压目录里。
+换目录、升级、或者同时装了技能版，这份历史都接得上。
+
 协议：GPL-3.0-or-later，全文见同目录 LICENSE。

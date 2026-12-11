@@ -25,8 +25,33 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 SCRIPT = BASE / "build_dashboard.py"
-HTML = BASE / "token_dashboard.html"
-LOG = BASE / "_last_run.log"
+
+APP_DIR = "WhoAteMyRice"
+
+
+def _data_dir():
+    """面板与运行日志的固定位置，跟装在哪无关。
+
+    必须跟 build_dashboard._data_dir() 算出同一个目录：技能和发行包装在一起时，
+    谁来跑都读写同一份快照。环境变量 WBTD_DATA_DIR 可以整体改到别处。
+    """
+    override = (os.environ.get("WBTD_DATA_DIR") or "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    home = Path.home()
+    if os.name == "nt":
+        return home / APP_DIR
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" / APP_DIR
+    xdg = (os.environ.get("XDG_DATA_HOME") or "").strip()
+    return (Path(xdg) if xdg else home / ".local" / "share") / "who-ate-my-rice"
+
+
+DATA = _data_dir()
+# WBTD_OUT 优先，跟 build_dashboard 保持一致：设了就跟着它找产物
+_OUT = (os.environ.get("WBTD_OUT") or "").strip()
+HTML = (Path(_OUT).expanduser() if _OUT else DATA) / "token_dashboard.html"
+LOG = DATA / "_last_run.log"
 
 WIN = os.name == "nt"
 PY_EXE = "python.exe" if WIN else os.path.join("bin", "python3")
@@ -245,6 +270,7 @@ def _say(text=""):
 
 def log(msg):
     try:
+        DATA.mkdir(parents=True, exist_ok=True)
         with open(LOG, "a", encoding="utf-8") as f:
             from datetime import datetime
             f.write("%s | %s\n" % (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), msg))

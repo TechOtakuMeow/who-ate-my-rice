@@ -5,8 +5,8 @@
 
 """把 skill/ 与 src/ 里能上架的那部分装配成一个技能 zip，并按需装到本机。
 
-    python tools/build_skill_package.py --version 1.3.2 --out dist
-    python tools/build_skill_package.py --version 1.3.2 --out dist --install
+    python tools/build_skill_package.py --version 1.3.3 --out dist
+    python tools/build_skill_package.py --version 1.3.3 --out dist --install
 
 GitHub 仓库是完整项目，SkillHub 只收子集。子集由下面的清单定义：
 

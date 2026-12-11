@@ -15,6 +15,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import sqlite3
 import struct
 import sys
@@ -41,19 +42,45 @@ def _src_dir():
     return os.path.dirname(os.path.abspath(__file__))
 
 
+APP_DIR = "WhoAteMyRice"
+
+
+def _data_dir():
+    """面板与快照的固定位置，跟程序装在哪无关。
+
+    同一台机器上装了技能、又另外解压了发行包时，两边读写同一份：
+    快照不会因为你换目录、装第二个版本、或者挪走旧安装而丢。
+    旧版本写在安装目录里，第一次跑到新位置时会自动搬一次。
+
+        Windows   %USERPROFILE%\\WhoAteMyRice\\
+        macOS     ~/Library/Application Support/WhoAteMyRice/
+        Linux     $XDG_DATA_HOME（默认 ~/.local/share）/who-ate-my-rice/
+
+    WBTD_DATA_DIR 可以整体改到别处，留给测试和特殊布局。
+    """
+    override = os.environ.get("WBTD_DATA_DIR")
+    if override:
+        return os.path.abspath(override)
+    home = os.path.expanduser("~")
+    if os.name == "nt":
+        return os.path.join(home, APP_DIR)
+    if sys.platform == "darwin":
+        return os.path.join(home, "Library", "Application Support", APP_DIR)
+    return os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share"),
+                        "who-ate-my-rice")
+
+
 def _work_dir():
     """可写目录：面板产物放这里。
 
-    源码运行默认是脚本目录（与旧行为一致）；打包运行用当前工作目录，
-    这样用户在哪儿运行 ./who-ate-my-rice，面板就出在哪儿。
-    两种模式都认 WBTD_OUT——生成演示图、把产物放到指定目录时用得上。
+    默认就是 _data_dir() 那个固定位置，不随安装位置变。
+    两种模式都认 WBTD_OUT——生成演示图、把产物放到指定目录时用得上，
+    显式指定时快照也跟着过去，测试不会碰到真实数据。
     """
     explicit = os.environ.get("WBTD_OUT")
     if explicit:
         return os.path.normpath(explicit)
-    if getattr(sys, "frozen", False):
-        return os.getcwd()
-    return os.path.dirname(os.path.abspath(__file__))
+    return _data_dir()
 
 
 def _repo_root():
@@ -105,12 +132,14 @@ OUT = os.path.join(WORK_DIR, "token_dashboard.html")
 # 价格表：默认读资源目录下的 pricing.toml，可用环境变量指向别处。
 PRICING_PATH = os.environ.get("WBTD_PRICING") or os.path.join(SRC_DIR, "pricing.toml")
 
-# 归档目录：<工作目录>/archive/<批次>/<会话>.jsonl。
+# 归档目录：<包目录>/archive/<批次>/<会话>.jsonl，源码模式则是仓库上一级。
 # 会话被移出 ~/.workbuddy/projects 后仍应计入统计，否则历史消费会凭空消失。
-# 源码运行时取「仓库上一级」的 archive（工作区层，与旧行为一致）；
-# 发行包和打包产物都看「运行时所在的目录」下的 archive，不存在就自动跳过。
-if getattr(sys, "frozen", False) or _repo_root() == WORK_DIR:
-    ARCHIVE_ROOT = os.path.join(WORK_DIR, "archive")
+# 固定数据目录里不放 archive——它是用户自己的日志归档，跟着安装位置走：
+#   源码    <仓库上一级>/archive（工作区层，与旧行为一致）
+#   发行包  <包根>/archive；打包产物是 <exe 所在目录>/archive
+# 不存在就自动跳过。
+if getattr(sys, "frozen", False) or os.path.basename(os.path.dirname(os.path.abspath(__file__))) != "src":
+    ARCHIVE_ROOT = os.path.join(_repo_root(), "archive")
 else:
     ARCHIVE_ROOT = os.path.join(os.path.dirname(_repo_root()), "archive")
 
@@ -255,6 +284,29 @@ def _norm_round(r):
     if len(r) >= 8:
         return [r[0], r[1], r[2], r[3], r[4], r[6], r[7]]
     return list(r)
+
+
+def _migrate_snapshot():
+    """老版本把快照写在安装目录，升级后第一次跑到固定位置时搬一次。
+
+    只在用默认路径时做：WBTD_SNAPSHOT 被显式指定，说明调用方自己管文件，
+    不要拿真实数据去污染它（make_preview 就是拿临时目录跑演示数据）。
+    旧文件不删，万一迁移后后悔了还能找回来。
+    """
+    if os.environ.get("WBTD_SNAPSHOT") or os.path.exists(SNAPSHOT_PATH):
+        return
+    here = os.path.dirname(os.path.abspath(__file__))
+    for old in (os.path.join(here, "wb_snapshot.json"),
+                os.path.join(os.getcwd(), "wb_snapshot.json")):
+        if os.path.abspath(old) == os.path.abspath(SNAPSHOT_PATH) or not os.path.isfile(old):
+            continue
+        try:
+            os.makedirs(os.path.dirname(SNAPSHOT_PATH), exist_ok=True)
+            shutil.copy2(old, SNAPSHOT_PATH)
+            print("  快照已迁到固定位置: " + SNAPSHOT_PATH)
+        except Exception as e:
+            print("  ⚠ 快照迁移失败（%s），这一轮按无快照处理: %s" % (old, e))
+        return
 
 
 def snapshot_load():
@@ -831,6 +883,7 @@ def unpriced_badge(pf):
 
 
 def main():
+    _migrate_snapshot()
     files, archived_paths = collect_log_files()
     # 没有 WorkBuddy 日志不代表没数据——用户可能只装了 DeepSeekHarness。
     # DSH 的数据来自 ~/.dsh，跟 ROOT 没有关系，所以先把它收上来一起判断。

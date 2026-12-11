@@ -9,11 +9,21 @@
 
     ./who-ate-my-rice
 
-面板会生成在当前目录（token_dashboard.html），并尝试自动打开浏览器。
+面板和快照写在固定目录，不落在程序旁边：
+
+    Linux    ~/.local/share/who-ate-my-rice/
+    macOS    ~/Library/Application Support/WhoAteMyRice/
+
+运行完会尝试自动打开那个目录里的 token_dashboard.html。
+这样换目录、升级、或者同时装了技能，历史统计都接得上。
 
 想换输出位置：
 
     WBTD_OUT=/某个目录 ./who-ate-my-rice
+
+想整体挪数据目录：
+
+    WBTD_DATA_DIR=/某个目录 ./who-ate-my-rice
 
 
 macOS 用户必读

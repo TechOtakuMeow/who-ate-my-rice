@@ -1,7 +1,7 @@
 ---
 name: who-ate-my-rice
 slug: who-ate-my-rice
-version: 1.3.2
+version: 1.3.3
 displayName: 白饭账本
 summary: token 用量、缓存命中、积分花费看板：WorkBuddy / DeepSeekHarness 的本地日志一键出图，算清买积分还是直充 API 更划算。
 description: token 用量、缓存命中、积分花费看板：WorkBuddy / DeepSeekHarness 的本地日志一键出图，按天、按模型、按会话拆开看，谁最吃 token 一眼看清。纯本地离线、只读不上传，顺手算清买积分还是直充 API 更划算。日志删了也能用历史快照补回，换电脑带走一个文件就接得上。只读 ~/.workbuddy/projects 与 ~/.dsh 里的会话日志，不联网、不上传，任何数据不出本机；不碰 API Key、浏览器数据和注册表，全部依赖只有 Python 标准库。Windows 轻量版 / 完整版、Linux、macOS 都有现成包，也可以装成 AI 技能（skill），让助手直接回答用量。内置价格表 7 家 22 条按官网刊例价维护。用户问「这个月用了多少 token」「缓存命中率多少」「积分都花在哪了」「买积分划算还是直接充 API」「帮我看看花费 / 用量」时使用。GitHub 开源发布，GPL-3.0 协议。
@@ -25,7 +25,7 @@ agent_created: true
 
 把 WorkBuddy / DeepSeekHarness 的本地会话日志解析成一张 HTML 看板：token 总量、按天趋势、按模型分布、缓存命中率、积分消耗、直连花费。**纯本地**，请求一个都不发。
 
-版本 **1.3.2**，与 GitHub 仓库 https://github.com/TechOtakuMeow/who-ate-my-rice 同一份代码。协议 GPL-3.0-or-later，见同目录 `LICENSE.txt`。
+版本 **1.3.3**，与 GitHub 仓库 https://github.com/TechOtakuMeow/who-ate-my-rice 同一份代码。协议 GPL-3.0-or-later，见同目录 `LICENSE.txt`。
 
 ## 什么时候用
 
@@ -38,19 +38,23 @@ agent_created: true
 
 ## 怎么跑
 
-输出目录**必须是固定位置**，不要用临时目录：
-
 ```bash
-# Windows（cmd）
-set WBTD_OUT=%LOCALAPPDATA%\who-ate-my-rice && python scripts\build_dashboard.py
-# macOS / Linux
-WBTD_OUT="$HOME/.local/share/who-ate-my-rice" python scripts/build_dashboard.py
-
-# 产物
-<上面那个目录>/token_dashboard.html
+python scripts/build_dashboard.py       # Windows 用反斜杠：scripts\build_dashboard.py
 ```
 
-为什么不能用 `/tmp`：`build_dashboard.py` 会在输出目录里写 `wb_snapshot.json`——会话日志被清理或删除后，历史统计靠它补回来。临时目录随时被系统清掉，这份快照就白存了，「日志没了也能补回历史」在技能路径上等于失效。
+产物和快照都写到**固定目录**，跟程序装在哪无关：
+
+| 平台 | 位置 |
+| --- | --- |
+| Windows | `%USERPROFILE%\WhoAteMyRice\` |
+| macOS | `~/Library/Application Support/WhoAteMyRice/` |
+| Linux | `~/.local/share/who-ate-my-rice/`（尊重 `XDG_DATA_HOME`） |
+
+产物是那个目录下的 `token_dashboard.html`，快照是同目录的 `wb_snapshot.json`。
+
+为什么不能用临时目录：`build_dashboard.py` 会在输出目录里写 `wb_snapshot.json`——会话日志被清理或删除后，历史统计靠它补回来。临时目录随时被系统清掉，这份快照就白存了，「日志没了也能补回历史」在技能路径上等于失效。
+
+为什么是固定目录：同一台机器上装了技能、又另外解压了发行包时，两边读写同一份快照——换目录、升级、装第二个版本都不会丢历史。老版本把快照写在安装目录，第一次跑到新位置会自动搬过去。要整体挪到别处用 `WBTD_DATA_DIR`。
 
 拿到文件后**打开给用户看**：WorkBuddy / CodeBuddy 用 `present_files`，其它环境用你手里的文件打开方式（命令行的给出路径，有预览面板的就嵌入）。用户要留存就把路径告诉他。
 
