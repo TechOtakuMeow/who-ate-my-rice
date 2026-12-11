@@ -541,7 +541,7 @@ docs/                        README 截图、发布说明存档、维护手册�
 发版时把技能装到本机（复制，不用联结）：
 
 ```
-python tools/build_skill_package.py --version 1.3.1 --out dist --install
+python tools/build_skill_package.py --version 1.3.2 --out dist --install
 ```
 
 装的是刚装配出来的发布版，开发中没发布的改动不会悄悄生效。想试未发布的改动，

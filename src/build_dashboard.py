@@ -57,11 +57,20 @@ def _work_dir():
 
 
 def _repo_root():
-    """仓库根。源码运行时脚本在 <仓库>/src/ 下，往上数两层；
-    打包后没有仓库这个概念，退回可执行文件所在目录。"""
+    """仓库根。源码运行时脚本在 <仓库>/src/ 下，往上数一层；
+    发行包里脚本和 build_dashboard.py 平铺在包根，没有再上一层的概念。
+    打包后（PyInstaller）没有仓库，退回可执行文件所在目录。
+
+    别无条件往上数两层：发行包那样会算到「包的父目录」，遗漏检测只好
+    递归扫外面的整个目录（解压到 D:\\ 根就是扫整盘），还把包外的日志
+    误报成「未统计」。
+    """
     if getattr(sys, "frozen", False):
         return os.path.dirname(os.path.abspath(sys.executable))
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    here = os.path.dirname(os.path.abspath(__file__))
+    if os.path.basename(here) == "src":
+        return os.path.dirname(here)
+    return here
 
 
 def _workbuddy_root():
@@ -99,8 +108,8 @@ PRICING_PATH = os.environ.get("WBTD_PRICING") or os.path.join(SRC_DIR, "pricing.
 # 归档目录：<工作目录>/archive/<批次>/<会话>.jsonl。
 # 会话被移出 ~/.workbuddy/projects 后仍应计入统计，否则历史消费会凭空消失。
 # 源码运行时取「仓库上一级」的 archive（工作区层，与旧行为一致）；
-# 打包运行时是当前目录下的 archive，不存在就自动跳过。
-if getattr(sys, "frozen", False):
+# 发行包和打包产物都看「运行时所在的目录」下的 archive，不存在就自动跳过。
+if getattr(sys, "frozen", False) or _repo_root() == WORK_DIR:
     ARCHIVE_ROOT = os.path.join(WORK_DIR, "archive")
 else:
     ARCHIVE_ROOT = os.path.join(os.path.dirname(_repo_root()), "archive")
