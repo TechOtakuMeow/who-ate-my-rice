@@ -36,15 +36,18 @@ PY_URL = "https://www.python.org/ftp/python/%s/python-%s-embed-amd64.zip" % (PY_
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
-# 两个包都需要的文件
+# 运行时源码只有一份，住在 src/。人用包里脚本摊平到包根——双击入口和
+# launcher.py 都按「与本文件同目录」找 build_dashboard.py。
+
+# 两个包都需要的文件：(仓库内相对路径, 包内文件名)
 COMMON = [
-    "build_dashboard.py",
-    "api_cost.py",
-    "launcher.py",
-    "update_prices.py",
-    "pricing.toml",
-    "icon.ico",
-    "LICENSE",
+    ("src/build_dashboard.py", "build_dashboard.py"),
+    ("src/api_cost.py", "api_cost.py"),
+    ("src/launcher.py", "launcher.py"),
+    ("src/update_prices.py", "update_prices.py"),
+    ("src/pricing.toml", "pricing.toml"),
+    ("assets/icon.ico", "icon.ico"),
+    ("LICENSE.md", "LICENSE"),
 ]
 
 # 额外说明文档：(仓库内路径, 包内文件名)。包内用中文名，用户一眼知道是干什么的。
@@ -112,11 +115,11 @@ def write(path, text, encoding="utf-8"):
 
 
 def copy_common(dest_dir, version):
-    for name in COMMON:
-        src = os.path.join(ROOT, name)
+    for rel, as_name in COMMON:
+        src = os.path.join(ROOT, *rel.split("/"))
         if not os.path.isfile(src):
             raise SystemExit("缺少文件: %s" % src)
-        shutil.copy2(src, os.path.join(dest_dir, name))
+        shutil.copy2(src, os.path.join(dest_dir, as_name))
     # 说明文档转 UTF-8 BOM：记事本双击打开不乱码
     for rel, as_name in COMMON_DOCS:
         src = os.path.join(ROOT, *rel.split("/"))
@@ -128,10 +131,10 @@ def copy_common(dest_dir, version):
 
 
 def copy_skill(dest_dir, version):
-    """把技能目录塞进包里。
+    """把装配好的技能目录塞进包里。
 
-    和根目录那几个 .py 是同一份代码的两份拷贝，但都在构建时从仓库现拷，
-    没有人会手工同步。技能里多一个 install.py，用来装进本机装了哪些 agent。
+    skill/ 只有说明书与细则，脚本由 build_skill_package 从 src/ 挑（INCLUDE 清单），
+    这里调它一次，拿到的是「能上架的那一份」，和发到 SkillHub 的完全同源。
     """
     stage = os.path.join(dest_dir, ".skillstage")
     try:
@@ -198,8 +201,9 @@ def build_slim(version, out_dir, build_root):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--version", required=True, help="例如 v1.0.0")
-    ap.add_argument("--out", default=os.path.join(ROOT, "releases"))
+    ap.add_argument("--out", default=os.path.join(ROOT, "dist"))
     ap.add_argument("--cache", default=os.path.join(ROOT, ".cache"))
+    ap.add_argument("--keep-build", action="store_true", help="保留 .cache/build 下的组装目录（排查用）")
     args = ap.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
@@ -208,6 +212,10 @@ def main():
 
     a = build_bundled(args.version, args.out, args.cache, build_root)
     b = build_slim(args.version, args.out, build_root)
+
+    # 组装目录一套就是 40 MB 上下，留着只会越攒越多
+    if not args.keep_build:
+        shutil.rmtree(build_root, ignore_errors=True)
     print("\n产物：")
     for p in (a, b):
         print("  " + p)

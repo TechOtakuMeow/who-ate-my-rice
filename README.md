@@ -133,7 +133,7 @@ Windows 包里已经带了技能（`skill/` 目录），直接双击 `3-装进AI
 <details>
 <summary>⌨️ 源码版（直接跑 .py）</summary>
 
-已经 clone 仓库的话，Windows 双击 `launch.bat`，macOS/Linux 运行 `python3 build_dashboard.py`。
+已经 clone 仓库的话，Windows 双击 `tools\launch.bat`，macOS/Linux 运行 `python3 src/build_dashboard.py`。
 
 </details>
 
@@ -168,7 +168,7 @@ xattr -dr com.apple.quarantine ./who-ate-my-rice
 也可以从源码跑（需要 Python 3.11+）：
 
 ```bash
-python3 build_dashboard.py
+python3 src/build_dashboard.py
 ```
 
 </details>
@@ -177,9 +177,9 @@ python3 build_dashboard.py
 <summary>⌨️ 命令行模式</summary>
 
 ```bash
-python build_dashboard.py          # 生成面板
-python api_cost.py                 # 只在终端输出花费明细，不出 HTML
-python update_prices.py            # 检查价格表是否该更新了
+python src/build_dashboard.py          # 生成面板
+python src/api_cost.py                 # 只在终端输出花费明细，不出 HTML
+python src/update_prices.py            # 检查价格表是否该更新了
 ```
 
 只依赖 Python 3.11+ 标准库，无需 pip 安装任何东西。
@@ -213,7 +213,7 @@ python update_prices.py            # 检查价格表是否该更新了
 日志放在别处怎么办？用环境变量指定：
 
 ```bash
-WBTD_EXTRA_ROOTS="D:\备份\wb日志;E:\另一个位置" python build_dashboard.py
+WBTD_EXTRA_ROOTS="D:\备份\wb日志;E:\另一个位置" python src/build_dashboard.py
 ```
 
 **不修改、不上传任何日志**，只读。
@@ -275,15 +275,15 @@ WBTD_EXTRA_ROOTS="D:\备份\wb日志;E:\另一个位置" python build_dashboard.
 命令行运行时同样会打印自检结果：
 
 ```bash
-python build_dashboard.py
-
-</details>
+python src/build_dashboard.py
 
 #   扫描根 ✓  C:\Users\you\.workbuddy\projects  (38 个文件)
 #   扫描根 ✓  D:\...\archive  (1 个文件)
 #   数据库校验 ✓  48 个会话 / 未删除 20 个，日志齐全
 #   自检 ✓ 无遗漏、无重复
 ```
+
+</details>
 
 <details>
 <summary>🧹 删除或归档会话，会影响统计吗</summary>
@@ -382,7 +382,7 @@ python build_dashboard.py
 1. 打开 `pricing.toml`，复制文件末尾那段的模板；
 2. `match` 填日志里出现的模型名，用 `*` 兜住前缀和后缀；
 3. 单价按官网或你的账单填，`updated` 写核对当天；
-4. 保存后重跑 `python build_dashboard.py`，立刻生效。
+4. 保存后重跑 `python src/build_dashboard.py`，立刻生效。
 
 ```toml
 [models."my-vendor-model"]
@@ -412,7 +412,7 @@ source = "https://厂商定价页"
 想知道该补哪几个，跑：
 
 ```bash
-python update_prices.py
+python src/update_prices.py
 ```
 
 它会扫本地日志，把「有调用但没价」的模型按调用量列出来，顺带检查每条价格的核对日期（超过 90 天提醒复查）。
@@ -506,30 +506,49 @@ DSH 界面不显示 token 明细，没有能对照的数。判断统计是否完
 <details>
 <summary>📁 目录结构</summary>
 
+GitHub 仓库是完整项目；SkillHub 上架的只是其中一块（只读文件、不调系统命令的那部分）。
+代码只有一份，住在 `src/`；技能包由构建从 `src/` 挑脚本装配，不存第二份。
+
 ```
-build_dashboard.py   主脚本：扫描日志 → 聚合 → 生成 HTML
-pricing.toml         价格表：单价、汇率、模型匹配规则（可自行增删）
-update_prices.py     价格体检：提示哪条该复查了（不联网）
-api_cost.py          命令行版：只在终端打印花费明细
-launcher.py          刷新 + 打开浏览器（被 launch.bat 调用，负责找 Python）
-launch.bat           源码模式下的 Windows 双击入口
-wb_entry.py          打包产物入口（Linux / macOS，由 build.spec 使用）
-build.spec           PyInstaller 配置：单文件可执行程序
-icon.ico             程序图标
-skill/               技能源：SKILL.md + install.py + references（装进 AI 助手用）
-tools/               辅助脚本：打包、技能装配、快捷方式、演示数据、预览图、GitHub 操作、md 自检
-   build_skill_package.py   把 skill/ 装配成可分发 zip，也能装到本机
-   build_win_package.py     Windows 轻量版 / 完整版打包
-   skillhub_status.py       查 SkillHub 上的审核结论（发布闸门）
-   gh.py / vt_scan.py       改 Release、查 CI、提交 VirusTotal
-packaging/           发行包里的启动脚本与说明（win/ 下是 .bat 模板，含 3-装进AI助手）
-docs/                README 截图、发布说明存档、让助手核对价格表的说明
-.github/workflows/   三平台自动构建与发布
-../archive/          历史会话日志归档（不在仓库内，见「数据从哪来」）
+src/                         全部运行时代码 + 它读的数据
+  build_dashboard.py         主脚本：扫描日志 → 聚合 → 生成 HTML
+  api_cost.py                命令行版：只在终端打印花费明细
+  update_prices.py           价格体检：提示哪条该复查了（不联网）
+  launcher.py                刷新 + 打开浏览器（负责找 Python，只进人用包）
+  pricing.toml               价格表：单价、汇率、模型匹配规则（可自行增删）
+skill/                       技能源：只放能上架的东西
+  SKILL.md                   助手怎么用这份技能
+  install.py                 把技能装进本机的各个 agent（复制式）
+  references/                给助手看的细则（结论口径、价目核对指南）
+packaging/                   发行包里要用的入口脚本与说明，构建时按平台拷进包
+  win/bundled/  win/slim/    Windows 两个变体的 .bat 模板（含 3-装进AI助手）
+  unix/                     Linux / macOS 包的使用说明
+  README.txt                各平台共用的短说明
+assets/                      icon.ico（窗口/快捷方式图标）、icon-512.png（市场列表图）
+tools/                       内部工具，不随包
+  build_win_package.py       Windows 轻量版 / 完整版打包
+  build_skill_package.py     技能包装配（INCLUDE 清单 + --install 复制安装）
+  build.spec                 PyInstaller 配置（Linux / macOS 单文件）
+  pyinstaller_entry.py       打包产物入口
+  launch.bat                 源码模式下的 Windows 双击入口
+  check_style.py / check_md.py / skillhub_status.py / gh.py / vt_scan.py
+docs/                        README 截图、发布说明存档、维护手册、让助手核对价格表的说明
+  releases/                  每个版本的发布说明
+.github/workflows/           三平台自动构建与发布
+../archive/                  历史会话日志归档（不在仓库内，见「数据从哪来」）
 ```
+
+发版时把技能装到本机（复制，不用联结）：
+
+```
+python tools/build_skill_package.py --version 1.3.1 --out dist --install
+```
+
+装的是刚装配出来的发布版，开发中没发布的改动不会悄悄生效。想试未发布的改动，
+直接跑 `python src/build_dashboard.py`。
 
 </details>
 
 ## 📄 License
 
-GPL-3.0-or-later，全文见 [`LICENSE`](LICENSE)。
+GPL-3.0-or-later，全文见 [`LICENSE.md`](LICENSE.md)。

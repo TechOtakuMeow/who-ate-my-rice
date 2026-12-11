@@ -6,6 +6,8 @@
 
 前提：你的 agent 能联网。不能联网就别用这份文件，`python update_prices.py` 打出来的清单照样能手工核对。
 
+**命令在 `pricing.toml` 所在目录执行**：安装包和发行包里是包根目录，技能里是 `scripts/`。
+
 ---
 
 ## 任务

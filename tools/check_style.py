@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-# 白饭账本 · who-ate-my-rice
 # Copyright (C) 2026 TechOtakuMeow
 # SPDX-License-Identifier: GPL-3.0-or-later
 

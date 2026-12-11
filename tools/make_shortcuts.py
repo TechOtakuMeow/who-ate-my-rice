@@ -87,9 +87,9 @@ def main():
     made = []
     made.append(make_shortcut(
         os.path.join(desk, "白饭账本.lnk"),
-        os.path.join(proj, "launch.bat"),
+        os.path.join(proj, "tools", "launch.bat"),
         workdir=proj,
-        icon=os.path.join(proj, "icon.ico"),
+        icon=os.path.join(proj, "assets", "icon.ico"),
         desc="白饭账本 - Token 用量面板",
         minimized=True,
     ))

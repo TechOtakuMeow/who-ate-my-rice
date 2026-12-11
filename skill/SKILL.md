@@ -1,7 +1,7 @@
 ---
 name: who-ate-my-rice
 slug: who-ate-my-rice
-version: 1.3.0
+version: 1.3.1
 displayName: 白饭账本
 summary: token 用量、缓存命中、积分花费看板：WorkBuddy / DeepSeekHarness 的本地日志一键出图，算清买积分还是直充 API 更划算。
 description: token 用量、缓存命中、积分花费看板：WorkBuddy / DeepSeekHarness 的本地日志一键出图，按天、按模型、按会话拆开看，谁最吃 token 一眼看清。纯本地离线、只读不上传，顺手算清买积分还是直充 API 更划算。日志删了也能用历史快照补回，换电脑带走一个文件就接得上。只读 ~/.workbuddy/projects 与 ~/.dsh 里的会话日志，不联网、不上传，任何数据不出本机；不碰 API Key、浏览器数据和注册表，全部依赖只有 Python 标准库。Windows 轻量版 / 完整版、Linux、macOS 都有现成包，也可以装成 AI 技能（skill），让助手直接回答用量。内置价格表 7 家 22 条按官网刊例价维护。用户问「这个月用了多少 token」「缓存命中率多少」「积分都花在哪了」「买积分划算还是直接充 API」「帮我看看花费 / 用量」时使用。GitHub 开源发布，GPL-3.0 协议。
@@ -25,7 +25,7 @@ agent_created: true
 
 把 WorkBuddy / DeepSeekHarness 的本地会话日志解析成一张 HTML 看板：token 总量、按天趋势、按模型分布、缓存命中率、积分消耗、直连花费。**纯本地**，请求一个都不发。
 
-版本 **1.3.0**，与 GitHub 仓库 https://github.com/TechOtakuMeow/who-ate-my-rice 同一份代码。协议 GPL-3.0-or-later，见同目录 `LICENSE.txt`。
+版本 **1.3.1**，与 GitHub 仓库 https://github.com/TechOtakuMeow/who-ate-my-rice 同一份代码。协议 GPL-3.0-or-later，见同目录 `LICENSE.txt`。
 
 ## 什么时候用
 
@@ -159,7 +159,7 @@ D = json.loads(re.search(r'<script id="data" type="application/json">(.*?)</scri
 
 ## 维护
 
-这份技能是仓库 **v1.3.0** 的快照，`scripts/` 下四个文件（`build_dashboard.py` / `api_cost.py` / `update_prices.py` / `pricing.toml`）与仓库同源。仓库出新版后，把这四个文件覆盖过来即可，`SKILL.md` 里的版本号跟着改。
+这份技能是发布时从仓库 `src/` 装配出来的子集：`scripts/` 下四个文件（`build_dashboard.py` / `api_cost.py` / `update_prices.py` / `pricing.toml`）与仓库同源，装配清单在 `tools/build_skill_package.py` 的 `INCLUDE`。只有只读文件、不调系统命令的脚本进技能包；`launcher.py`、快捷方式那套只进 GitHub 包。装到本机用 `--install` 复制，装的就是发布过的那一版。
 
 ## 上架信息（SkillHub）
 

@@ -53,7 +53,7 @@ def build_demo_html(tmp):
         "WBTD_EXTRA_ROOTS": os.path.join(tmp, "empty"),
     })
     os.makedirs(env["WBTD_EXTRA_ROOTS"], exist_ok=True)
-    subprocess.run([sys.executable, os.path.join(ROOT, "build_dashboard.py")],
+    subprocess.run([sys.executable, os.path.join(ROOT, "src", "build_dashboard.py")],
                    env=env, check=True, stdout=subprocess.DEVNULL)
     return os.path.join(tmp, "token_dashboard.html")
 

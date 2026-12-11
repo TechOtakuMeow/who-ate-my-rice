@@ -1,14 +1,23 @@
 # -*- coding: utf-8 -*-
-# 白饭账本 · who-ate-my-rice
 # Copyright (C) 2026 TechOtakuMeow
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""把发行包提交给 VirusTotal，并把扫描链接写进 Release 说明。
+"""把发行包提交给 VirusTotal，并把扫描结论写进 Release 说明。
+
+表格标题是「安全检测」：VirusTotal 扫平台包，SkillHub 的两个实验室
+（科恩 / 云顶）审技能包，全部列在同一张表里。
+
+**绝不把「刚提交」「分析中」这类话写进发布页**——那是一时的状态，写上去就
+永远留在页面上。没出结果的文件会被轮询等待（--vt-wait，默认 900 秒），
+等不到就不写这一行，并在日志里点名。
+
+注意：云顶（sanbu）的报告链接是带签名的临时地址，含云厂商 Secret ID。
+这个块只能通过 API 写进 Release 正文，不能提交进仓库。
 
 杀软 0 检测证明不了没有后门，但它能排除「已知恶意软件」，而且用户点开链接
 就能自己看，不需要相信任何人的口头保证。
 
-用法：
+在脚本所在目录执行：
 
     VT_API_KEY=... python vt_scan.py --dir release --tag v1.2.0
     python vt_scan.py --dir release --tag v1.2.0 --repo owner/name

@@ -1,5 +1,6 @@
 @echo off
-cd /d "%~dp0"
+rem 这个入口在 tools/ 下，工作目录回到仓库根再启动 src/launcher.py
+cd /d "%~dp0.."
 
 rem 1) WorkBuddy bundled Python. "versions\current" is a text file holding the
 rem    active version name, so trust it first, then fall back to any version dir.
@@ -21,5 +22,5 @@ if not defined PYW if exist "%DSHPW%" set "PYW=%DSHPW%"
 
 if not defined PYW set "PYW=pythonw.exe"
 
-start "" "%PYW%" "launcher.py"
+start "" "%PYW%" "src\launcher.py"
 exit

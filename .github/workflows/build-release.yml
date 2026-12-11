@@ -99,7 +99,7 @@ jobs:
           python -m pip install "pyinstaller>=6,<7"
 
       - name: 构建单文件可执行程序
-        run: python -m PyInstaller --clean --noconfirm build.spec
+        run: python -m PyInstaller --clean --noconfirm tools/build.spec
 
       - name: 冒烟测试
         shell: bash
@@ -137,11 +137,11 @@ jobs:
           VER="${GITHUB_REF_NAME:-v0.0.0-dev}"
           OUT="who-ate-my-rice-${VER}-${{ matrix.label }}.tar.gz"
           # 附一份说明，mac 用户需要它才知道怎么绕过 Gatekeeper
-          cp packaging/README-unix.txt dist/使用说明.txt
+          cp packaging/unix/README.txt dist/使用说明.txt
           # 简短 README：完整文档只放 GitHub，包里不塞 README.md
           cp packaging/README.txt dist/README.txt
           # GPL 要求二进制分发随附许可文本
-          cp LICENSE dist/LICENSE
+          cp LICENSE.md dist/LICENSE
           # 让用户的 agent 自己核对价格表用（Windows 包由 build_win_package.py 放进去）
           cp docs/update-prices-with-agent.md dist/更新价格表.md
           # 技能目录：装进用户的 agent，任何平台通用

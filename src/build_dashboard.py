@@ -56,6 +56,14 @@ def _work_dir():
     return os.path.dirname(os.path.abspath(__file__))
 
 
+def _repo_root():
+    """仓库根。源码运行时脚本在 <仓库>/src/ 下，往上数两层；
+    打包后没有仓库这个概念，退回可执行文件所在目录。"""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
 def _workbuddy_root():
     """WorkBuddy 的会话日志根目录。
 
@@ -90,12 +98,12 @@ PRICING_PATH = os.environ.get("WBTD_PRICING") or os.path.join(SRC_DIR, "pricing.
 
 # 归档目录：<工作目录>/archive/<批次>/<会话>.jsonl。
 # 会话被移出 ~/.workbuddy/projects 后仍应计入统计，否则历史消费会凭空消失。
-# 源码运行时工作目录就是脚本目录，于是落到脚本上级的 archive（与旧行为一致）；
+# 源码运行时取「仓库上一级」的 archive（工作区层，与旧行为一致）；
 # 打包运行时是当前目录下的 archive，不存在就自动跳过。
 if getattr(sys, "frozen", False):
     ARCHIVE_ROOT = os.path.join(WORK_DIR, "archive")
 else:
-    ARCHIVE_ROOT = os.path.join(os.path.dirname(WORK_DIR), "archive")
+    ARCHIVE_ROOT = os.path.join(os.path.dirname(_repo_root()), "archive")
 
 
 def scan_roots():
@@ -164,7 +172,7 @@ def collect_log_files():
     return sorted(files), archived
 
 
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PROJECT_ROOT = _repo_root()
 
 
 def looks_like_session(path):

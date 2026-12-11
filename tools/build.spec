@@ -1,25 +1,29 @@
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller 打包配置：产出自带解释器的单文件可执行程序。
 
-本地用法（在项目根目录）：
-    python -m PyInstaller --clean --noconfirm build.spec
+本地用法（在仓库根目录）：
+    python -m PyInstaller --clean --noconfirm tools/build.spec
 
 产物：dist/who-ate-my-rice
 
-只服务 Linux / macOS。Windows 版仍走 releases/ 下的精简版与免安装版，
-不用这个 spec（那边靠 launch.bat 找 Python，机制完全不同）。
+只服务 Linux / macOS。Windows 版走 packaging/win/ 下的轻量版与完整版，
+不用这个 spec（那边靠 packaging 里的 .bat 找 Python，机制完全不同）。
+
+源码只有一份，在 ../src/：pricing.toml 从那里取，
+所以 spec 放在 tools/ 下也要把那条路径加进 pathex。
 """
 from pathlib import Path
 
 HERE = Path(SPECPATH)
+SCRIPTS = HERE.parent / "src"
 
 a = Analysis(
-    [str(HERE / "wb_entry.py")],
-    pathex=[str(HERE)],
+    [str(HERE / "pyinstaller_entry.py")],
+    pathex=[str(SCRIPTS)],
     binaries=[],
     # pricing.toml 不是 py 模块，PyInstaller 不会自动收集，必须显式带上，
     # 运行时由 build_dashboard._src_dir() 从 _MEIPASS 里读到。
-    datas=[(str(HERE / "pricing.toml"), ".")],
+    datas=[(str(SCRIPTS / "pricing.toml"), ".")],
     hiddenimports=[],
     hookspath=[],
     runtime_hooks=[],

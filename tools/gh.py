@@ -1,25 +1,23 @@
 # -*- coding: utf-8 -*-
-# 白饭账本 · who-ate-my-rice
 # Copyright (C) 2026 TechOtakuMeow
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""用 GitHub API 干活，替代「点网页 + 逐字敲」那套。
+"""用 GitHub API 操作仓库：Release、CI、日志。不依赖 gh CLI。
 
-令牌从环境变量 GH_TOKEN 读；没有就读 ~/.workbuddy/gh_token。
+令牌来源（按顺序）：GH_TOKEN 环境变量 → GITHUB_TOKEN → ~/.workbuddy/gh_token。
 
-    python tools/gh.py release-view v1.2.0
-    python tools/gh.py release-edit v1.2.0 --notes-file docs/releases/v1.2.0.md --title "白饭账本 v1.2.0"
-    python tools/gh.py release-delete v1.1.0
-    python tools/gh.py ci list
-    python tools/gh.py ci status
-    python tools/gh.py ci logs --job publish --tail 120
-    python tools/gh.py ci cancel <run-id>
-    python tools/gh.py ci rerun <run-id> [--failed-only]
+    python gh.py release-view v1.1.0
+    python gh.py release-edit v1.1.0 --notes-file notes.md [--title "标题"]
+    python gh.py release-delete v1.1.0
+    python gh.py ci list
+    python gh.py ci status [run-id]
+    python gh.py ci logs [run-id] [--job publish] [--tail 80]
+    python gh.py ci cancel <run-id>
+    python gh.py ci rerun <run-id> [--failed-only]
 
-这是技能 `github-repo-ops` 里那份脚本的同步副本，改的时候两边一起改。
-Actions secrets 的写入需要 libsodium 加密（X25519 sealed box），标准库做不了。
+在脚本所在目录执行。仓库默认取当前目录的 git remote；也可用 --repo owner/name
+或 GH_REPO 指定。
 """
-
 import argparse
 import io
 import json
